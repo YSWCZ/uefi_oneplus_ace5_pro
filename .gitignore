@@ -5,7 +5,11 @@ Conf
 bootpayload.bin
 BootShim.bin
 BootShim.elf
+Mu-*.*
 hummer.img
 BootShim/BootShim.bin
 BootShim/BootShim.elf
 *:Zone.Identifier
+
+# local version backups, not for the repo
+*-bak

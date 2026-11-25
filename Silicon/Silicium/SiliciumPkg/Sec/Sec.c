@@ -22,6 +22,7 @@
 
 STATIC EFI_GUID mHummerLinuxPayloadHobGuid = HUMMER_LINUX_PAYLOAD_HOB_GUID;
 STATIC HUMMER_LINUX_PAYLOAD_CAPTURE mLinuxPayloadCapture;
+STATIC UINTN mBootFdt;
 
 STATIC
 BOOLEAN
@@ -169,7 +170,7 @@ PrintFirmwareVersion (VOID)
 
   // Print UEFI Version Message
   DEBUG ((EFI_D_WARN, "\n"));
-  DEBUG ((EFI_D_WARN, "UEFI for %a %a\n",                        FixedPcdGetPtr (PcdSmbiosSystemManufacturer), FixedPcdGetPtr (PcdSmbiosSystemModel)));
+  DEBUG ((EFI_D_WARN, "Project Silicium for %a %a\n",            FixedPcdGetPtr (PcdSmbiosSystemManufacturer), FixedPcdGetPtr (PcdSmbiosSystemModel)));
   DEBUG ((EFI_D_WARN, "Firmware Version %s Build at %a on %a\n", PcdGetPtr (PcdFirmwareVersionString), __TIME__, __DATE__));
   DEBUG ((EFI_D_WARN, "\n"));
 }
@@ -228,6 +229,13 @@ InitializeMemory (VOID)
     BuildGuidDataHob (&mHummerLinuxPayloadHobGuid, &PayloadHob, sizeof (PayloadHob));
   }
 
+  // Hand the loader-provided device tree (x0) to DXE: the RAM disk driver
+  // reads /chosen linux,initrd-start/-end from it to publish UniXNU's payload.
+  {
+    EFI_GUID  FdtHobGuid = HUMMER_FDT_HOB_GUID;
+    BuildGuidDataHob (&FdtHobGuid, &mBootFdt, sizeof (mBootFdt));
+  }
+
   // Build Stack HOB
   BuildStackHob (FixedPcdGet64 (PcdCPUCoresStackBase), FixedPcdGet32 (PcdCPUCorePrimaryStackSize));
 
@@ -244,6 +252,7 @@ SecMain (
   EFI_STATUS Status;
 
   CaptureLinuxPayload (BootFdt, BootPayload);
+  mBootFdt = BootFdt;
 
   // Do Platform Specific Initialization
   PlatformInitialize ();

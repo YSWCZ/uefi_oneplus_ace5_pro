@@ -54,6 +54,19 @@
   INF Binaries/hummer/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf
   INF Binaries/hummer/QcomPkg/Drivers/ICBDxe/ICBDxe.inf
   INF Binaries/hummer/QcomPkg/Drivers/SmemDxe/SmemDxe.inf
+
+  #
+  # Publish the UniXNU payload ramdisk as a BlockIo device BEFORE BdsDxe.
+  # BdsDxe launches UniXNU synchronously from DeviceBootManagerAfterConsole
+  # (StartImage does not return until the menu exits), so anything dispatched
+  # after BdsDxe never runs while the menu is on screen. sheng places
+  # ShengBootMemoryDxe at DXE.inc line 46, 22 lines ahead of BdsDxe -- same
+  # pattern here. By this point the whole APRIORI pass (GOP via SimpleFbDxe,
+  # ConOut via the console stack, FatPkg, UFSDxe) has already run, so the
+  # driver's screen logging works immediately.
+  #
+  INF hummerPkg/Drivers/HummerBootMemoryDxe/HummerBootMemoryDxe.inf
+
   INF MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
 
   INF EmbeddedPkg/SimpleTextInOutSerial/SimpleTextInOutSerial.inf
@@ -94,3 +107,6 @@
   INF Binaries/hummer/QcomPkg/Drivers/UsbConfigDxe/UsbConfigDxe.inf
   INF Binaries/hummer/QcomPkg/Drivers/UsbInitDxe/UsbInitDxe.inf
   INF Binaries/hummer/QcomPkg/Drivers/UCDxe/UCDxe.inf
+
+  # UniXNU loader (DarwinBoot): hand-off to the patched XNU kernel
+  INF DarwinBootPkg/Driver/DarwinBoot.inf

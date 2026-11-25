@@ -57,6 +57,12 @@
   ResetSystemLib|hummerPkg/Library/ResetSystemLib/ResetSystemLib.inf
   HwResetSystemLib|hummerPkg/Library/ResetSystemLib/ResetSystemLib.inf
 
+  #
+  # UniXNU (embedded application + registrar, supplied by the sibling UniXNU repo via PACKAGES_PATH)
+  #
+  UniXNULib|UniXNUPkg/Library/UniXNULib/UniXNULib.inf
+  FdtLib|MdePkg/Library/BaseFdtLib/BaseFdtLib.inf
+
 [Components]
   ArmPkg/Drivers/CpuDxe/CpuDxe.inf {
     <LibraryClasses>
@@ -72,4 +78,12 @@
   hummerPkg/Applications/WindowsBoot/WindowsBoot.inf
   hummerPkg/AcpiTables/AcpiTables.inf
   Binaries/hummer/External/NtfsDxe/NtfsDxe.inf
+
+  #
+  # UniXNU / DarwinBoot (see shengPkg for the reference integration)
+  #
+  UniXNUPkg/Application/UniXNU/UniXNU.inf
+  UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+  DarwinBootPkg/Driver/DarwinBoot.inf
+  hummerPkg/Drivers/HummerBootMemoryDxe/HummerBootMemoryDxe.inf
 

@@ -13,7 +13,11 @@
 .set CTRL_SPAN_BIT, BIT23
 
 ASM_FUNC (_ModuleEntryPoint)
+  // v12: x1 is the embedded payload address handed over by BootShim.
+  // It has to survive PlatformAssemblyInitialize(), so park it in a
+  // callee-saved register next to the device tree pointer.
   mov   x19, x0
+  mov   x20, x1
   // Do Platform Specific Initialization
   bl    ASM_PFX (PlatformAssemblyInitialize)
 
