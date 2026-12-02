@@ -1,0 +1,41 @@
+name: build-hummer-uefi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - 'Platforms/OnePlus/hummerPkg/**'
+      - 'BootShim/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          ./setup_env.sh -p apt
+
+      - name: Build hummer UEFI
+        run: python3 build_uefi.py -d hummer -r RELEASE
+
+      - name: Collect artifacts
+        if: always()
+        run: |
+          mkdir -p out
+          cp -v hummer.img out/ 2>/dev/null || true
+          cp -v Build/hummerPkg/RELEASE_CLANGPDB/FV/*.fd out/ 2>/dev/null || true
+          cp -v BootShim/BootShim.bin out/ 2>/dev/null || true
+          ls -lR out || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hummer-uefi
+          path: out/**
+          if-no-files-found: warn
