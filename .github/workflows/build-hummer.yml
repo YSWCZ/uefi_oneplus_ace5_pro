@@ -18,6 +18,8 @@ jobs:
         run: |
           sudo apt-get update
           ./setup_env.sh -p apt
+          # setup_env.sh 没装 ACPICA，ACPI 表需要 iasl 编译 DSDT
+          sudo apt-get install -y acpica-tools
 
       - name: Restore BaseTools Conf templates
         # 仓库 .gitignore 忽略了所有 Conf 目录，模板文件没被提交；
