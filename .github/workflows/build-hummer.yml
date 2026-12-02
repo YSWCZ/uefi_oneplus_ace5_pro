@@ -6,13 +6,11 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/**'
-      - 'Platforms/OnePlus/hummerPkg/**'
-      - 'BootShim/**'
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -21,7 +19,22 @@ jobs:
           sudo apt-get update
           ./setup_env.sh -p apt
 
+      - name: Restore BaseTools Conf templates
+        # 仓库 .gitignore 忽略了所有 Conf 目录，模板文件没被提交；
+        # 从上游 Project Mu 取回 target/tools_def/build_rule 三个模板
+        run: |
+          MU_REF=release/202608
+          for d in Mu_Basecore/BaseTools/Conf BaseTools/Conf; do
+            mkdir -p "$d"
+            for f in target tools_def build_rule; do
+              curl -fsSL "https://raw.githubusercontent.com/microsoft/mu_basecore/${MU_REF}/BaseTools/Conf/${f}.template" -o "$d/${f}.template"
+            done
+          done
+          ls -l Mu_Basecore/BaseTools/Conf BaseTools/Conf
+
       - name: Build hummer UEFI
+        env:
+          EDK_TOOLS_PATH: ${{ github.workspace }}/Mu_Basecore/BaseTools
         run: python3 build_uefi.py -d hummer -r RELEASE
 
       - name: Collect artifacts
