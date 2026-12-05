@@ -33,6 +33,14 @@ def cjk_characters():
         for ch in path.read_text(errors='ignore'):
             if ord(ch) > 0x7e:
                 codes.add(ord(ch))
+    # The firmware boot menu (BootMenu) carries its own localised strings.
+    for name in ('*.c', '*.uni'):
+        for path in (ROOT / 'Mu_Basecore/MdeModulePkg/Application/BootMenu').glob(name):
+            raw = path.read_bytes()
+            text = raw[2:].decode('utf-16-le', errors='ignore') if raw[:2] == b'\xff\xfe' else raw.decode('utf-8', errors='ignore')
+            for ch in text:
+                if ord(ch) > 0x7e:
+                    codes.add(ord(ch))
     return sorted(codes)
 
 

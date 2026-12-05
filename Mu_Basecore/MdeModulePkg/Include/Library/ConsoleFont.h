@@ -3,7 +3,7 @@
 
 #include <Protocol/GraphicsOutput.h>
 
-#define CONSOLE_FONT_WIDTH 16
+#define CONSOLE_FONT_WIDTH 12
 #define CONSOLE_FONT_HEIGHT 22
 
 typedef struct {
