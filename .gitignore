@@ -13,3 +13,9 @@ BootShim/BootShim.elf
 
 # local version backups, not for the repo
 *-bak
+
+# build outputs and staged packages (see README-zh.md)
+out/
+.build/
+UniXNUPkg/
+DarwinBootPkg/

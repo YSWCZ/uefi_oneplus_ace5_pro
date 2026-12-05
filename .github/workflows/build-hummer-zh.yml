@@ -1,0 +1,51 @@
+name: build-hummer-zh
+
+# Builds the hummer (OnePlus Ace 5 Pro) UEFI firmware with the Chinese boot
+# menu and packs the boot image that `fastboot boot` accepts (header v4).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [zh-cn]
+    paths:
+      - 'Platforms/**'
+      - 'Silicon/**'
+      - 'Common/**'
+      - 'Mu_Basecore/**'
+      - 'BootShim/**'
+      - 'Resources/**'
+      - 'patches/**'
+      - 'scripts/**'
+      - '.github/workflows/build-hummer-zh.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld llvm iasl nasm uuid-dev build-essential \
+            python3 python3-pil git curl ca-certificates
+          clang --version | head -1
+          lld-link --version | head -1
+
+      - name: Build firmware and boot image
+        run: JOBS="$(nproc)" sh scripts/build-hummer.sh
+
+      - name: Show result
+        run: |
+          ls -l out/
+          cat out/hummer.img.sha256 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hummer-uefi-zh
+          path: |
+            out/hummer.img
+            out/HUMMER_UEFI.fd
+          if-no-files-found: error

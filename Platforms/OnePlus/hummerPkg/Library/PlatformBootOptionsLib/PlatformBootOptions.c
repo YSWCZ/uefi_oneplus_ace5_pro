@@ -5,6 +5,7 @@
 #include <BootOptions.h>
 
 STATIC EFI_GUID mInternalStorageMenuGuid = HUMMER_INTERNAL_MENU_FILE_GUID;
+STATIC EFI_GUID mHummerLinuxBootGuid = HUMMER_LINUX_BOOT_FILE_GUID;
 
 STATIC EFI_GUID mUniXNUGuid = {
   0x9B665204, 0xA133, 0x47A2, { 0x93, 0x96, 0x9E, 0x2B, 0x37, 0x0A, 0x4E, 0x25 }
