@@ -30,8 +30,16 @@ sh scripts/build-hummer.sh          # 产物：out/hummer.img、out/HUMMER_UEFI.
 - 按 `gzip(BootShim + FD) + DTB` 做 kernel、`Resources/ramdisk` 做 ramdisk，打成 v4 镜像；
 - 校验镜像与本次构建的 FD/DTB/BootShim 逐字节一致，并打印 sha256。
 
-固定时间戳（`SOURCE_DATE_EPOCH` 取 commit 时间）后，同一份源码产出的镜像哈希稳定，
-本机验证过的镜像可以复现出来。
+构建时间戳默认取当前 commit 时间，所以仅改文档的提交也会让哈希变化。要复现真机验证过的那一版：
+
+```sh
+SOURCE_DATE_EPOCH=1795622202 sh scripts/build-hummer.sh
+# IMG_SHA256=7843178348029498e55653be91725443c813bf3a8c65623f9df885586d91cdbc
+# FD_SHA256=abd6eb3ed17b4554137edf76fd5978e8b20c08464e3766de4ae8b669fcf6822c
+```
+
+已确认：本机（Android chroot，clang 21）与 GitHub Actions（ubuntu-24.04，clang 18）
+在相同 `SOURCE_DATE_EPOCH` 下产出逐字节相同的镜像。
 
 ## 测试
 

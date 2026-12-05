@@ -27,6 +27,9 @@ UNIXNU_REPO=${UNIXNU_REPO:-https://github.com/UniXNU/UniXNU}
 UNIXNU_REV=${UNIXNU_REV:-3471aa3e8fbab493c34d7aca233d4087ec774458}
 DARWIN_REPO=${DARWIN_REPO:-https://github.com/UniXNU/DarwinBoot}
 DARWIN_REV=${DARWIN_REV:-5243c68ec332a227fe3680cd5da6d5a0e127035c}
+BASETOOLS_TAG=${BASETOOLS_TAG:-v2026080000.0.0-rc0}
+# mu_basecore commit whose Conf templates the verified image was built with.
+TEMPLATE_REV=${TEMPLATE_REV:-3c9c7b2e211e62d2a954ad760a36fe05adc43aa3}
 BASETOOLS_URL=${BASETOOLS_URL:-https://github.com/microsoft/mu_basecore/releases/download/v2026080000.0.0-rc0/basetools-v2026080000.0.0-rc0.tar.gz}
 BASETOOLS_SHA256=${BASETOOLS_SHA256:-aaf0654218f1705c25d2109de8e6040f8615b71bfdc0fcfb3ae27616f949a8a0}
 
@@ -44,6 +47,7 @@ case "$(uname -m)" in
 esac
 
 mkdir -p "$WORK" "$OUT"
+log "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
 
 # --------------------------------------------------------------------------
 # 1. Toolchain
@@ -115,12 +119,19 @@ export PACKAGES_PATH=$UEFI/Platforms/OnePlus:$UEFI/Common/Mu:$UEFI/Common/Mu_OEM
 export PYTHON_COMMAND=${PYTHON_COMMAND:-python3}
 export PATH="$EDK_TOOLS_BIN:$EDK_TOOLS_PATH/BinWrappers/PosixLike:$PATH"
 
-# The repository ignores Conf/; the templates come from our own BaseTools.
-mkdir -p "$CONF_PATH"
+# The repository ignores every Conf/ directory, so the BaseTools templates are
+# not in the checkout: take them from the mu_basecore release the prebuilt
+# BaseTools came from, then lay out our own CONF_PATH.
+TEMPLATE_DIR=$EDK_TOOLS_PATH/Conf
+mkdir -p "$TEMPLATE_DIR" "$CONF_PATH"
 for f in target tools_def build_rule; do
-  if [ ! -f "$CONF_PATH/$f.txt" ]; then
-    cp "$EDK_TOOLS_PATH/Conf/$f.template" "$CONF_PATH/$f.txt"
+  if [ ! -f "$TEMPLATE_DIR/$f.template" ]; then
+    curl -fsSL "${MU_RAWCORE:-https://raw.githubusercontent.com/microsoft/mu_basecore}/$BASETOOLS_TAG/BaseTools/Conf/$f.template" \
+      -o "$TEMPLATE_DIR/$f.template"
   fi
+done
+for f in target tools_def build_rule; do
+  cp "$TEMPLATE_DIR/$f.template" "$CONF_PATH/$f.txt"
 done
 
 # BaseTools' build.py uses multiprocessing locks, which need /dev/shm.
