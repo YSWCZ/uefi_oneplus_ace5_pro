@@ -265,7 +265,7 @@ InitializeBootMenuData (
   }
 
   BootMenuData->PtrTokens[BootOptionCount] = HiiSetString (
-    gStringPackHandle, 0, mInternalStorageMenu ? L"Back" : L"Exit", NULL);
+    gStringPackHandle, 0, mInternalStorageMenu ? L"返回" : L"退出", NULL);
   BootMenuData->ItemCount = BootOptionCount + 1;
   BootMenuData->HelpToken[0] = STRING_TOKEN (STR_BOOT_POPUP_MENU_HELP1_STRING);
   BootMenuData->HelpToken[1] = STRING_TOKEN (STR_BOOT_POPUP_MENU_HELP2_STRING);

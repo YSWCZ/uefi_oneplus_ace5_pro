@@ -1,15 +1,55 @@
 from pathlib import Path
 import hashlib
+import os
 import re
 import struct
 import uuid
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'Resources/Fonts/Inconsolata/font.png'
 SHA256 = 'dcadf257376009a61d93996a33c42459e02b3736265c5c92ade5c1db8cec78b0'
+
+#
+# Console messages are drawn by GraphicsConsoleDxe from this one bitmap font, so
+# Chinese only shows up on screen (instead of '?') if the glyphs are here too.
+# The console is fixed-width: a Chinese character lives in a single cell, which
+# is why these are rendered at 12x12 and centred in the cell.
+#
+CJK_SOURCE = os.environ.get('CONSOLE_CJK_FONT', '/data/local/tmp/eta/fonts/NotoSansCJK-Regular.ttc')
+CJK_INDEX = 2  # Noto Sans CJK SC
+
+
+def cjk_characters():
+    import re as _re
+    codes = set()
+    for path in (ROOT / 'UniXNUPkg/Library/UniXNULib').glob('*.c'):
+        for ch in path.read_text(errors='ignore'):
+            if ord(ch) > 0x7e:
+                codes.add(ord(ch))
+    for path in (ROOT / 'Platforms/OnePlus/hummerPkg').rglob('*.c'):
+        for ch in path.read_text(errors='ignore'):
+            if ord(ch) > 0x7e:
+                codes.add(ord(ch))
+    return sorted(codes)
+
+
+def cjk_bitmap(code, width, height):
+    if not os.path.exists(CJK_SOURCE):
+        raise ValueError(f'{CJK_SOURCE} is missing: cannot build console glyphs for CJK')
+    font = ImageFont.truetype(CJK_SOURCE, height - 4, index=CJK_INDEX)
+    box = Image.new('L', (width * 2, height * 2), 0)
+    ImageDraw.Draw(box).text((width // 2, height // 4), chr(code), fill=255, font=font)
+    ink = box.getbbox()
+    if ink is None:
+        return None
+    glyph = box.crop(ink)
+    glyph = glyph.resize((width, min(height, width)), Image.LANCZOS)
+    cell = Image.new('L', (width, height), 0)
+    cell.paste(glyph, (0, (height - glyph.height) // 2))
+    return cell
 
 
 def generate():
@@ -26,9 +66,20 @@ def generate():
     width = int(re.search(r'#define CONSOLE_FONT_WIDTH\s+(\d+)', header)[1])
     height = int(re.search(r'#define CONSOLE_FONT_HEIGHT\s+(\d+)', header)[1])
     atlas = Image.open(SOURCE).convert('L')
-    if atlas.size != (96 * width, 2 * height):
+    # The art is 12 pixels wide; the console cell may be wider (16), in which
+    # case the letters are centred in it.
+    art_width = atlas.size[0] // 96
+    if atlas.size != (96 * art_width, 2 * height):
         raise ValueError('Recovery font dimensions do not match the console')
-    glyphs = {code: atlas.crop(((code - 32) * width, 0, (code - 31) * width, height))
+
+    def cell(image):
+        if image.width == width:
+            return image
+        padded = Image.new('L', (width, height), 0)
+        padded.paste(image, ((width - image.width) // 2, 0))
+        return padded
+
+    glyphs = {code: cell(atlas.crop(((code - 32) * art_width, 0, (code - 31) * art_width, height)))
               for code in range(32, 127)}
     directions = {
         0x2500: 'lr', 0x2502: 'ud', 0x250c: 'dr', 0x2510: 'dl',
@@ -67,8 +118,12 @@ def generate():
                 0x2193: ((x, y + 6), (x - 4, y + 2), (x + 4, y + 2)),
             }[code]
             draw.line((*a, *tip, *b), fill=255)
-        glyphs[code] = bitmap
+        glyphs[code] = cell(bitmap)
     glyphs[0xfffd] = glyphs[ord('?')]
+    for code in cjk_characters():
+        bitmap = cjk_bitmap(code, width, height)
+        if bitmap is not None:
+            glyphs[code] = bitmap
     codes = sorted(glyphs)
     data = struct.pack('<8sHHHH', b'ICFONT01', width, height, len(codes), 0)
     data += struct.pack('<' + 'H' * len(codes), *codes)

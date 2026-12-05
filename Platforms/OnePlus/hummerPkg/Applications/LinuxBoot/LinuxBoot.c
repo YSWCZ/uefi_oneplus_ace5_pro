@@ -24,7 +24,8 @@ STATIC CONST CHAR8 mLinuxCommandLine[] = "console=tty0 rdinit=/init acpi=off spl
 
 //
 // The boot menu repaints the screen as soon as we return, so a failure line
-// used to flash by unreadably. Hold it for a while instead.
+// used to flash by unreadably. Hold it for a while instead. The console font
+// carries the CJK glyphs we use (see Resources/Scripts/build_font.py).
 //
 #define LINUXBOOT_HOLD_SECONDS  20
 
@@ -43,7 +44,7 @@ HoldMessage (
   VA_END (Args);
 
   Print (L"\n%s\n", Line);
-  Print (L"(%u 秒后返回菜单)\n", (UINT32)LINUXBOOT_HOLD_SECONDS);
+  Print (L"（%u 秒后返回菜单）\n", (UINT32)LINUXBOOT_HOLD_SECONDS);
   gBS->Stall (LINUXBOOT_HOLD_SECONDS * 1000000);
 }
 
