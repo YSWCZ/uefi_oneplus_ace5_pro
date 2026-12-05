@@ -38,8 +38,9 @@ SOURCE_DATE_EPOCH=1795622202 sh scripts/build-hummer.sh
 # FD_SHA256=abd6eb3ed17b4554137edf76fd5978e8b20c08464e3766de4ae8b669fcf6822c
 ```
 
-已确认：本机（Android chroot，clang 21）与 GitHub Actions（ubuntu-24.04，clang 18）
-在相同 `SOURCE_DATE_EPOCH` 下产出逐字节相同的镜像。
+这条复现依赖 clang 大版本与 BaseTools 版本：本机（clang 21 + 上面的 BaseTools）复现出
+`7843…cdbc`；GitHub Actions 用的是 Ubuntu 24.04 自带的 clang 18，产物结构相同、但字节不同
+（`a4da2c5c…`），CI 产物只经过 `scripts/verify-hummer.py` 的结构校验，未做真机启动验证。
 
 ## 测试
 
