@@ -2,12 +2,16 @@
 """Pack a Linux test payload into the boot image LinuxBoot expects.
 
 LinuxBoot takes its kernel, DTB and initrd from one contiguous payload blob
-(HUMMER_LINUX_PAYLOAD_HEADER + Image + DTB + initrd). SEC finds that blob
-through /chosen linux,initrd-start/-end, which the bootloader fills in for the
-boot image ramdisk, so the payload has to *be* the ramdisk:
+(HUMMER_LINUX_PAYLOAD_HEADER + Image + DTB + initrd). That blob belongs *inside*
+the gzip stream, directly after the firmware volume: BootShim hands SEC the
+address right past FD_SIZE, and SEC reads the payload header from there. The boot
+image carries no ramdisk at all.
 
-    kernel  = gzip(BootShim + HUMMER_UEFI.fd) + hummer.dtb
-    ramdisk = payload blob
+    kernel  = gzip(BootShim + HUMMER_UEFI.fd + payload) + hummer.dtb
+    ramdisk = none
+
+This mirrors pack_boot() in the linux_oneplus_ace5_pro build.py, which is the
+only implementation that has actually booted on this phone.
 
     python3 scripts/pack-linux-payload.py \
         --image Image --initrd initramfs.cpio.gz -o out/hummer-linux.img
@@ -56,10 +60,10 @@ def main():
         sys.exit('firmware volume missing or the wrong size')
 
     # payload: header, then the three blobs on 4 KiB boundaries.
-    image_offset = HEADER_SIZE
+    image_offset = round_up(HEADER_SIZE)
     dtb_offset = round_up(image_offset + len(image))
     initrd_offset = round_up(dtb_offset + len(dtb))
-    total = round_up(initrd_offset + len(initrd))
+    total = initrd_offset + len(initrd)
 
     blob = bytearray(total)
     blob[image_offset:image_offset + len(image)] = image
@@ -76,13 +80,12 @@ def main():
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     kernel = args.output.with_suffix('.kernel')
-    ramdisk = args.output.with_suffix('.payload')
-    kernel.write_bytes(gzip.compress(shim + fd, compresslevel=9, mtime=0) + dtb)
-    ramdisk.write_bytes(bytes(blob))
+    # The DTB stays outside the gzip stream (BootShim takes it from there), and
+    # no ramdisk is written: --ramdisk is simply not passed to mkbootimg.
+    kernel.write_bytes(gzip.compress(shim + fd + bytes(blob), compresslevel=9, mtime=0) + dtb)
     subprocess.run([
         sys.executable, str(root / 'Resources/Scripts/mkbootimg.py'),
-        '--header_version', '4', '--kernel', str(kernel),
-        '--ramdisk', str(ramdisk), '-o', str(args.output),
+        '--header_version', '4', '--kernel', str(kernel), '-o', str(args.output),
     ], check=True)
 
     print(f'payload: image={len(image)} dtb={len(dtb)} initrd={len(initrd)} total={total}')
