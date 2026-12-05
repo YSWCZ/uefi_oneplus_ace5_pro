@@ -22,6 +22,31 @@ STATIC UINTN mInitrdSize;
 STATIC EFI_HANDLE mInitrdHandle;
 STATIC CONST CHAR8 mLinuxCommandLine[] = "console=tty0 rdinit=/init acpi=off splash loglevel=8 ignore_loglevel initcall_debug log_buf_len=4M panic=0 cpuidle.off=1 clk_ignore_unused pd_ignore_unused regulator_ignore_unused pstore.backend=ramoops efi=noruntime retain_initrd ufshcd_core.use_mcq_mode=0 fw_devlink=permissive";
 
+//
+// The boot menu repaints the screen as soon as we return, so a failure line
+// used to flash by unreadably. Hold it for a while instead.
+//
+#define LINUXBOOT_HOLD_SECONDS  20
+
+STATIC
+VOID
+HoldMessage (
+  IN CONST CHAR16  *Format,
+  ...
+  )
+{
+  VA_LIST  Args;
+  CHAR16   Line[160];
+
+  VA_START (Args, Format);
+  UnicodeVSPrint (Line, sizeof (Line), Format, Args);
+  VA_END (Args);
+
+  Print (L"\n%s\n", Line);
+  Print (L"(%u 秒后返回菜单)\n", (UINT32)LINUXBOOT_HOLD_SECONDS);
+  gBS->Stall (LINUXBOOT_HOLD_SECONDS * 1000000);
+}
+
 #pragma pack(1)
 typedef struct {
   VENDOR_DEVICE_PATH Vendor;
@@ -289,23 +314,23 @@ LinuxBootEntry (
 
   Status = StopMassStorage ();
   if (EFI_ERROR (Status)) {
-    Print (L"Mass Storage stop failed: %r\n", Status);
+    Print (L"大容量存储停止失败：%r\n", Status);
   }
   Status = GetPayload (&Payload);
   if (EFI_ERROR (Status)) {
-    Print (L"PAYLOAD HOB %r\n", Status);
+    HoldMessage (L"没有找到 Linux 载荷（PAYLOAD HOB %r）", Status);
     return Status;
   }
   Source = (CONST UINT8 *)(UINTN)Payload->SourceStart;
   if (!HummerLinuxPayloadHeaderValid (Source, Payload->SourceSize) ||
       (ScanMem8 (Payload->BuildId, sizeof (Payload->BuildId), 0) == NULL)) {
-    Print (L"PAYLOAD HEADER INVALID\n");
+    HoldMessage (L"载荷头无效（PAYLOAD HEADER INVALID）");
     return EFI_INVALID_PARAMETER;
   }
   Image = Source + Payload->ImageOffset;
   DtbSource = Source + Payload->DtbOffset;
   Initrd = Source + Payload->InitrdOffset;
-  Print (L"Starting Linux (%a)...\n", Payload->BuildId);
+  Print (L"正在启动 Linux（%a）...\n", Payload->BuildId);
   AsciiSPrint (
     BootArgs,
     sizeof (BootArgs),
@@ -317,20 +342,20 @@ LinuxBootEntry (
   EfiGetSystemConfigurationTable (&gFdtTableGuid, &PreviousDtb);
   Status = PrepareDtb (DtbSource, Payload->DtbSize, &Dtb, &DtbAddress, &DtbPages, BootArgs);
   if (EFI_ERROR (Status)) {
-    Print (L"DTB PREPARE %r\n", Status);
+    HoldMessage (L"设备树准备失败（DTB PREPARE %r）", Status);
     return Status;
   }
   Status = gBS->InstallConfigurationTable (&gFdtTableGuid, Dtb);
   if (EFI_ERROR (Status)) {
     gBS->FreePages (DtbAddress, DtbPages);
-    Print (L"DTB INSTALL %r\n", Status);
+    HoldMessage (L"设备树安装失败（DTB INSTALL %r）", Status);
     return Status;
   }
   Status = InstallInitrd (Initrd, Payload->InitrdSize);
   if (EFI_ERROR (Status)) {
     gBS->InstallConfigurationTable (&gFdtTableGuid, PreviousDtb);
     gBS->FreePages (DtbAddress, DtbPages);
-    Print (L"INITRD INSTALL %r\n", Status);
+    HoldMessage (L"initrd 安装失败（INITRD INSTALL %r）", Status);
     return Status;
   }
   Status = StartLinuxImage (ImageHandle, Image, Payload->ImageSize, BootArgs);
@@ -338,7 +363,7 @@ LinuxBootEntry (
   gBS->InstallConfigurationTable (&gFdtTableGuid, PreviousDtb);
   gBS->FreePages (DtbAddress, DtbPages);
   if (EFI_ERROR (Status)) {
-    Print (L"Linux boot failed: %r\n", Status);
+    HoldMessage (L"Linux 启动失败（%r）", Status);
   }
   return Status;
 }
