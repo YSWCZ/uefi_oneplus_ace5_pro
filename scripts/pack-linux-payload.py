@@ -38,7 +38,8 @@ def main():
     root = pathlib.Path(__file__).resolve().parent.parent
     ap = argparse.ArgumentParser()
     ap.add_argument('--image', required=True, type=pathlib.Path, help='arm64 Image with an EFI stub')
-    ap.add_argument('--dtb', type=pathlib.Path, default=root / 'Resources/DTBs/hummer.dtb')
+    ap.add_argument('--dtb', type=pathlib.Path, required=True,
+                    help='kernel device tree (sm8750-oneplus-hummer.dtb), NOT the firmware handoff DTB')
     ap.add_argument('--initrd', required=True, type=pathlib.Path)
     ap.add_argument('--firmware', type=pathlib.Path,
                     default=root / 'Build/hummerPkg/RELEASE_CLANGPDB/FV/HUMMER_UEFI.fd')
@@ -56,6 +57,9 @@ def main():
         sys.exit('kernel Image has no EFI stub (no MZ header); LinuxBoot could not start it')
     if dtb[:4] != b'\xd0\x0d\xfe\xed':
         sys.exit('not a device tree blob')
+    if b'oneplus,hummer' not in dtb[:8192]:
+        sys.exit('this DTB is not the OnePlus Ace 5 Pro kernel device tree '
+                 '(expected oneplus,hummer); the firmware handoff DTB will not boot Linux')
     if len(fd) != 0x300000 or fd[40:44] != b'_FVH':
         sys.exit('firmware volume missing or the wrong size')
 
@@ -82,7 +86,11 @@ def main():
     kernel = args.output.with_suffix('.kernel')
     # The DTB stays outside the gzip stream (BootShim takes it from there), and
     # no ramdisk is written: --ramdisk is simply not passed to mkbootimg.
-    kernel.write_bytes(gzip.compress(shim + fd + bytes(blob), compresslevel=9, mtime=0) + dtb)
+    # BootShim needs *a* DTB right after the gzip stream (it hands that address to
+    # SEC as the boot FDT), so the firmware DTB stays there; the payload carries
+    # the kernel's own device tree for the kernel proper.
+    handoff = (root / 'Resources/DTBs/hummer.dtb').read_bytes()
+    kernel.write_bytes(gzip.compress(shim + fd + bytes(blob), compresslevel=9, mtime=0) + handoff)
     subprocess.run([
         sys.executable, str(root / 'Resources/Scripts/mkbootimg.py'),
         '--header_version', '4', '--kernel', str(kernel), '-o', str(args.output),
