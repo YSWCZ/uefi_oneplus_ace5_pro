@@ -300,11 +300,7 @@
 +  UINTN  Cw;
 +  UINTN  Index;
 +  UINTN  Space;
- 
--  MaxChars = MIN (MAX (MaxChars, (UINTN)1), (UINTN)PORTRAIT_TEXT_MAX);
--  Len      = StrLen (Text);
--  if (Len <= MaxChars) {
--    FitText (Text, MaxChars, First);
++
 +  Len = StrLen (Text);
 +  Cut = 0;
 +  W   = 0;
@@ -317,7 +313,11 @@
 +    W   += Cw;
 +    Cut  = Index + 1;
 +  }
-+
+ 
+-  MaxChars = MIN (MAX (MaxChars, (UINTN)1), (UINTN)PORTRAIT_TEXT_MAX);
+-  Len      = StrLen (Text);
+-  if (Len <= MaxChars) {
+-    FitText (Text, MaxChars, First);
 +  if (Cut >= Len) {
 +    FitTextWidth (Text, MaxWidth, Scale, First);
      Second[0] = L'\0';
@@ -393,16 +393,23 @@
    DrawCenteredIn (Ui, Ui->Margin, Inner, Y, First, Fs, Color);
    if (Second[0] != L'\0') {
      DrawCenteredIn (Ui, Ui->Margin, Inner, Y + Pitch, Second, Fs, Color);
-@@ -530,7 +640,7 @@
+@@ -530,9 +640,13 @@
    Line[0] = L'\0';
    Extra   = Ui->StatusLines * PORTRAIT_STATUS_ROWS;
    if (Config->Error[0] != '\0') {
 -    UnicodeSPrint (Line, sizeof (Line), L"config error: %a", Config->Error);
 +    UnicodeSPrint (Line, sizeof (Line), L"配置错误：%a", Config->Error);
    } else if (Config->Notice[0] != '\0') {
-     UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
+-    UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
++    if (AsciiStrCmp (Config->Notice, "no boot entry found") == 0) {
++      UnicodeSPrint (Line, sizeof (Line), L"%s", L"没有可启动的条目，只有动作项");
++    } else {
++      UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
++    }
    }
-@@ -605,7 +715,7 @@
+ 
+   if (Line[0] != L'\0') {
+@@ -605,7 +719,7 @@
  
    TextX = X + Pad + Badge + Pad;
    TextW = (X + Width > TextX + Pad) ? X + Width - Pad - TextX : 0;
@@ -411,7 +418,7 @@
    DrawText (Ui, TextX, Y + Pad, Fit, Ui->Scale, mText, Bg, 0);
    DrawText (Ui, TextX, Y + Ui->CardHeight - Pad - Fch, TypeTag (Entry), Fs, Selected ? mText : mDim, Bg, 0);
  }
-@@ -727,14 +837,14 @@
+@@ -727,17 +841,21 @@
    if (Ui->Mode == UniXNUUiText) {
      gST->ConOut->EnableCursor (gST->ConOut, FALSE);
      gST->ConOut->ClearScreen (gST->ConOut);
@@ -427,8 +434,16 @@
 +      UnicodeSPrint (Line, sizeof (Line), L"配置错误：%a", Config->Error);
        TextPrintAt (Ui, Ui->FooterTop + STATUS_LINES, EFI_LIGHTRED | EFI_BACKGROUND_BLACK, Line);
      } else if (Config->Notice[0] != '\0') {
-       UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
-@@ -791,7 +901,7 @@
+-      UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
++      if (AsciiStrCmp (Config->Notice, "no boot entry found") == 0) {
++        UnicodeSPrint (Line, sizeof (Line), L"%s", L"没有可启动的条目，只有动作项");
++      } else {
++        UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
++      }
+       TextPrintAt (Ui, Ui->FooterTop + STATUS_LINES, EFI_YELLOW | EFI_BACKGROUND_BLACK, Line);
+     }
+ 
+@@ -791,7 +909,7 @@
      Y += Ch * 2 + Ch / 2;
    }
  
@@ -437,7 +452,7 @@
    DrawCentered (Ui, Y, Line, Ui->Scale, mDim);
    Y += Ch + Ch / 2;
    Ui->ContentTop = Y;
-@@ -801,7 +911,7 @@
+@@ -801,7 +919,7 @@
    //
    Longest = 24;
    for (Index = 0; Index < Config->EntryCount; Index++) {
@@ -446,7 +461,7 @@
    }
  
    Ui->RowHeight = Ch + Ch / 2;
-@@ -816,7 +926,7 @@
+@@ -816,10 +934,14 @@
    Ui->VisibleRows = MIN (Config->EntryCount, MaxRows);
  
    if (Config->Error[0] != '\0') {
@@ -454,7 +469,30 @@
 +    UnicodeSPrint (Line, sizeof (Line), L"配置错误：%a", Config->Error);
      DrawCentered (Ui, Ui->FooterTop + STATUS_LINES * (Ch + Ch / 3), Line, Ui->Scale, mError);
    } else if (Config->Notice[0] != '\0') {
-     UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
+-    UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
++    if (AsciiStrCmp (Config->Notice, "no boot entry found") == 0) {
++      UnicodeSPrint (Line, sizeof (Line), L"%s", L"没有可启动的条目，只有动作项");
++    } else {
++      UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
++    }
+     DrawCentered (Ui, Ui->FooterTop + STATUS_LINES * (Ch + Ch / 3), Line, Ui->Scale, mError);
+   }
+ 
+--- a/UniXNUPkg/Library/UniXNULib/UiOcLike.c
++++ b/UniXNUPkg/Library/UniXNULib/UiOcLike.c
+@@ -1189,7 +1189,11 @@
+   if (Config->Error[0] != '\0') {
+     UnicodeSPrint (Line, sizeof (Line), L"config error: %a", Config->Error);
+   } else if (Config->Notice[0] != '\0') {
+-    UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
++    if (AsciiStrCmp (Config->Notice, "no boot entry found") == 0) {
++      UnicodeSPrint (Line, sizeof (Line), L"%s", L"没有可启动的条目，只有动作项");
++    } else {
++      UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
++    }
+   }
+ 
+   if ((Line[0] != L'\0') && (ExtraY + UNIXNU_OC_BODY_GLYPH_HEIGHT * ErrorBodyScale (Ui) < Ui->Height)) {
 --- a/UniXNUPkg/Library/UniXNULib/Menu.c
 +++ b/UniXNUPkg/Library/UniXNULib/Menu.c
 @@ -72,12 +72,12 @@
@@ -521,6 +559,113 @@
      (UINT32)Stats.DriversLoaded,
      (UINT32)Stats.DriversFailed,
      (UINT32)Config.KitsLoaded,
+--- a/UniXNUPkg/Library/UniXNULib/Config.c
++++ b/UniXNUPkg/Library/UniXNULib/Config.c
+@@ -41,22 +41,22 @@
+   "title = \"UniXNU\"\n"
+   "[[entry]]\n"
+   "id = \"exit\"\n"
+-  "title = \"Return to firmware\"\n"
++  "title = \"返回固件\"\n"
+   "type = \"action\"\n"
+   "action = \"exit\"\n"
+   "[[entry]]\n"
+   "id = \"reset\"\n"
+-  "title = \"Restart\"\n"
++  "title = \"重启\"\n"
+   "type = \"action\"\n"
+   "action = \"reset\"\n"
+   "[[entry]]\n"
+   "id = \"shutdown\"\n"
+-  "title = \"Power off\"\n"
++  "title = \"关机\"\n"
+   "type = \"action\"\n"
+   "action = \"shutdown\"\n"
+   "[[entry]]\n"
+   "id = \"tools\"\n"
+-  "title = \"Tools\"\n"
++  "title = \"工具\"\n"
+   "type = \"action\"\n"
+   "action = \"tools\"\n";
+ 
+@@ -1603,7 +1603,7 @@
+     }
+ 
+     Config->DefaultIndex = 0;
+-    UnicodeSPrint (Label, sizeof (Label), L"built-in configuration");
++    UnicodeSPrint (Label, sizeof (Label), L"内置配置");
+     UniXNULog ("config: none found, using built-in configuration");
+   }
+ 
+@@ -1619,7 +1619,7 @@
+     Entry = GrowArray ((VOID **)&Config->Entries, &Config->EntryCount, sizeof (UNIXNU_ENTRY));
+     if (Entry != NULL) {
+       Entry->Id     = AsciiDup ("exit");
+-      Entry->Title  = AllocateCopyPool (sizeof (L"Return to firmware"), L"Return to firmware");
++      Entry->Title  = AllocateCopyPool (sizeof (L"返回固件"), L"返回固件");
+       Entry->Type   = UniXNUEntryAction;
+       Entry->Action = UniXNUActionExit;
+     }
+--- a/UniXNUPkg/Library/UniXNULib/Volume.c
++++ b/UniXNUPkg/Library/UniXNULib/Volume.c
+@@ -19,7 +19,10 @@
+ {
+   CHAR16  *Out;
+   UINTN   Len;
++  UINTN   In;
+   UINTN   Index;
++  UINT32  Code;
++  UINT8   Lead;
+ 
+   if (String == NULL) {
+     return NULL;
+@@ -31,14 +34,40 @@
+     return NULL;
+   }
+ 
+-  for (Index = 0; Index < Len; Index++) {
+-    //
+-    // UTF-8 continuation/lead bytes cannot be shown by the built-in font.
+-    //
+-    Out[Index] = ((UINT8)String[Index] < 0x80) ? (CHAR16)String[Index] : L'?';
++  //
++  // Decode UTF-8 rather than widening bytes: configuration files and the
++  // built-in menu carry Chinese titles, and a byte-wise copy turned every
++  // one of those characters into '?'.
++  //
++  Index = 0;
++  for (In = 0; In < Len; ) {
++    Lead = (UINT8)String[In];
++    if (Lead < 0x80) {
++      Out[Index++] = (CHAR16)Lead;
++      In++;
++      continue;
++    }
++
++    if (((Lead & 0xE0) == 0xC0) && (In + 1 < Len) && (((UINT8)String[In + 1] & 0xC0) == 0x80)) {
++      Code = ((UINT32)(Lead & 0x1F) << 6) | ((UINT8)String[In + 1] & 0x3F);
++      In  += 2;
++    } else if (((Lead & 0xF0) == 0xE0) && (In + 2 < Len) &&
++               (((UINT8)String[In + 1] & 0xC0) == 0x80) && (((UINT8)String[In + 2] & 0xC0) == 0x80))
++    {
++      Code = ((UINT32)(Lead & 0x0F) << 12) |
++             ((UINT32)((UINT8)String[In + 1] & 0x3F) << 6) |
++             ((UINT8)String[In + 2] & 0x3F);
++      In  += 3;
++    } else {
++      Out[Index++] = (CHAR16)L'?';
++      In++;
++      continue;
++    }
++
++    Out[Index++] = (CHAR16)((Code <= 0xFFFF) ? Code : L'?');
+   }
+ 
+-  Out[Len] = L'\0';
++  Out[Index] = L'\0';
+   return Out;
+ }
+ 
 --- a/UniXNUPkg/Library/UniXNULib/UniXNULib.inf
 +++ b/UniXNUPkg/Library/UniXNULib/UniXNULib.inf
 @@ -18,6 +18,7 @@
@@ -533,7 +678,7 @@
    Kext.c
 --- /dev/null
 +++ b/UniXNUPkg/Library/UniXNULib/FontCjk.c
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,185 @@
 +/** @file
 +  16x16 bitmap glyphs for the wide characters the boot menu shows.
 +
@@ -580,11 +725,14 @@
 +  { 0x5353, { 0x0100, 0x01FC, 0x01FC, 0x0180, 0x3FFC, 0x300C, 0x300C, 0x3FFC, 0x300C, 0x3FFC, 0x1FF8, 0x0180, 0x7FFE, 0x0180, 0x0180, 0x0180 } },  // 卓
 +  { 0x5355, { 0x0810, 0x0C10, 0x0430, 0x3FFC, 0x318C, 0x318C, 0x3FFC, 0x318C, 0x318C, 0x3FFC, 0x0180, 0x7FFE, 0x7FFE, 0x0180, 0x0180, 0x0180 } },  // 单
 +  { 0x53D6, { 0x7F00, 0x26FE, 0x2246, 0x3E46, 0x3E64, 0x2264, 0x222C, 0x3E2C, 0x2638, 0x2218, 0x2718, 0x7E38, 0x426C, 0x02C6, 0x0282, 0x0000 } },  // 取
++  { 0x53EA, { 0x1FF8, 0x3FFC, 0x300C, 0x300C, 0x300C, 0x300C, 0x300C, 0x3FFC, 0x0000, 0x0000, 0x0430, 0x0C18, 0x180C, 0x7006, 0x4002, 0x0000 } },  // 只
++  { 0x53EF, { 0x7FFE, 0x7FFE, 0x0008, 0x0008, 0x3F88, 0x3188, 0x3088, 0x3088, 0x3088, 0x3F88, 0x3F88, 0x3008, 0x0008, 0x0078, 0x0078, 0x0000 } },  // 可
 +  { 0x540E, { 0x0008, 0x1FFC, 0x3F00, 0x3000, 0x3000, 0x3FFE, 0x3000, 0x3000, 0x37FC, 0x37FC, 0x2404, 0x2404, 0x6404, 0x660C, 0x47FC, 0x4404 } },  // 后
 +  { 0x542F, { 0x0100, 0x0180, 0x1180, 0x3FFC, 0x3004, 0x3004, 0x3FFC, 0x3FF8, 0x3000, 0x3FFC, 0x3FFC, 0x2C04, 0x2C04, 0x6FFC, 0x4FFC, 0x4C04 } },  // 启
 +  { 0x544A, { 0x0880, 0x1880, 0x1980, 0x3FFC, 0x2080, 0x6080, 0x7FFE, 0x7FFE, 0x0000, 0x1FF8, 0x1FF8, 0x1008, 0x1008, 0x1008, 0x1FF8, 0x1008 } },  // 告
 +  { 0x5668, { 0x0000, 0x3E7C, 0x2244, 0x2244, 0x3E7C, 0x3F7C, 0x0330, 0x7FFE, 0x7FFE, 0x1830, 0x7E7E, 0x7E7E, 0x2244, 0x2244, 0x3E7C, 0x364C } },  // 器
 +  { 0x56DE, { 0x0000, 0x7FFE, 0x6006, 0x6006, 0x6006, 0x67E6, 0x6426, 0x6426, 0x6426, 0x6426, 0x67E6, 0x6006, 0x6006, 0x6006, 0x7FFE, 0x6006 } },  // 回
++  { 0x56FA, { 0x0000, 0x7FFE, 0x6006, 0x6186, 0x6186, 0x6FFE, 0x6186, 0x6186, 0x67F6, 0x6436, 0x6436, 0x67F6, 0x6006, 0x6006, 0x7FFE, 0x6006 } },  // 固
 +  { 0x5728, { 0x0200, 0x0200, 0x0600, 0x7FFE, 0x0C00, 0x0C60, 0x1860, 0x1860, 0x33FC, 0x73FC, 0x5060, 0x1060, 0x1060, 0x1060, 0x17FE, 0x13FE } },  // 在
 +  { 0x5907, { 0x0200, 0x0610, 0x0FF8, 0x1C30, 0x76E0, 0x03C0, 0x0FF0, 0x781E, 0x7FF8, 0x1FF8, 0x1188, 0x1FF8, 0x1188, 0x1188, 0x1FF8, 0x1008 } },  // 备
 +  { 0x590D, { 0x0800, 0x1800, 0x1FFE, 0x3000, 0x7FF8, 0x1808, 0x1FF8, 0x1808, 0x1FF8, 0x0400, 0x0FF8, 0x3C30, 0x2660, 0x03C0, 0x7FFE, 0x700E } },  // 复
@@ -602,6 +750,7 @@
 +  { 0x5F00, { 0x7FFE, 0x3FFC, 0x0430, 0x0430, 0x0430, 0x0430, 0x7FFE, 0x7FFE, 0x0C30, 0x0C30, 0x0830, 0x1830, 0x3030, 0x7030, 0x4030, 0x0000 } },  // 开
 +  { 0x5F0F, { 0x0048, 0x004C, 0x0064, 0x7FFE, 0x7FFE, 0x0060, 0x0060, 0x7FE0, 0x0C60, 0x0C20, 0x0C20, 0x0C30, 0x0CB3, 0x1F9A, 0x781E, 0x000E } },  // 式
 +  { 0x5F15, { 0x0004, 0x3F8C, 0x018C, 0x018C, 0x018C, 0x3F8C, 0x200C, 0x200C, 0x210C, 0x7F8C, 0x018C, 0x018C, 0x018C, 0x010C, 0x0F0C, 0x0E0C } },  // 引
++  { 0x6001, { 0x0180, 0x0180, 0x7FFE, 0x7FFE, 0x03C0, 0x0260, 0x0620, 0x0F38, 0x798E, 0x6102, 0x0988, 0x3CCC, 0x2C44, 0x6C1E, 0x4FF2, 0x03E0 } },  // 态
 +  { 0x6062, { 0x1080, 0x1080, 0x1180, 0x3FFE, 0x7980, 0x7D90, 0x5152, 0x5156, 0x1354, 0x12F4, 0x1230, 0x1638, 0x1C68, 0x104C, 0x11C6, 0x1102 } },  // 恢
 +  { 0x606F, { 0x0180, 0x0180, 0x1FF8, 0x1008, 0x1FF8, 0x1018, 0x1FF8, 0x1FF8, 0x1018, 0x1FF8, 0x0100, 0x2C8C, 0x2CD6, 0x6C16, 0x4FF2, 0x07E0 } },  // 息
 +  { 0x60C5, { 0x2060, 0x33FE, 0x33FE, 0x3BFC, 0x7BFC, 0x7060, 0x77FE, 0xF000, 0x33FC, 0x3204, 0x33FC, 0x3204, 0x33FC, 0x3204, 0x320C, 0x321C } },  // 情
@@ -619,6 +768,7 @@
 +  { 0x672C, { 0x0180, 0x0180, 0x0180, 0x0180, 0x7FFE, 0x07C0, 0x07E0, 0x0DA0, 0x0DB0, 0x1998, 0x318C, 0x7FFE, 0x4FF2, 0x0180, 0x0180, 0x0180 } },  // 本
 +  { 0x673A, { 0x1800, 0x18F8, 0x18C8, 0x1888, 0x7E88, 0x1888, 0x1888, 0x3C88, 0x3E88, 0x3A88, 0x5888, 0x5988, 0x1909, 0x1B0D, 0x1A0F, 0x0A06 } },  // 机
 +  { 0x675F, { 0x0180, 0x0180, 0x7FFE, 0x0180, 0x0180, 0x3FFC, 0x318C, 0x318C, 0x318C, 0x3FFC, 0x03C0, 0x07E0, 0x0DB0, 0x399C, 0x6186, 0x0180 } },  // 束
++  { 0x6761, { 0x0200, 0x0600, 0x0FF0, 0x1C30, 0x7660, 0x03C0, 0x07E0, 0x7C3E, 0x6186, 0x0180, 0x3FFC, 0x0180, 0x09B0, 0x3198, 0x218C, 0x0300 } },  // 条
 +  { 0x67E5, { 0x0180, 0x0180, 0x7FFE, 0x7FFE, 0x07E0, 0x0DB0, 0x398C, 0x6FF6, 0x1FF8, 0x1818, 0x1FF8, 0x1818, 0x1FF8, 0x0000, 0x7FFE, 0x0000 } },  // 查
 +  { 0x6838, { 0x1020, 0x1030, 0x11FE, 0x7FFE, 0x7C40, 0x18C8, 0x3998, 0x3DF0, 0x3436, 0x7064, 0x51CC, 0x5118, 0x1038, 0x10EC, 0x1386, 0x1202 } },  // 核
 +  { 0x6A21, { 0x1088, 0x13FE, 0x13FE, 0x7888, 0x7FFC, 0x3304, 0x3BFC, 0x3B04, 0x3FFC, 0x71FC, 0x5060, 0x57FE, 0x1070, 0x10D8, 0x138E, 0x1602 } },  // 模
@@ -629,8 +779,10 @@
 +  { 0x6D88, { 0x0020, 0x3226, 0x1B24, 0x012C, 0x0020, 0x43FC, 0x7304, 0x1204, 0x03FC, 0x0304, 0x1A04, 0x13FC, 0x3204, 0x2204, 0x621C, 0x021C } },  // 消
 +  { 0x6E90, { 0x0000, 0x37FE, 0x1E30, 0x0620, 0x07FE, 0x4786, 0x77FE, 0x07FE, 0x0786, 0x05FE, 0x1430, 0x34B4, 0x2DB6, 0x6D32, 0x6832, 0x0860 } },  // 源
 +  { 0x7248, { 0x0C06, 0x2DFE, 0x2C80, 0x2C80, 0x2C80, 0x3EFE, 0x20E6, 0x60E6, 0x7DA4, 0x7DAC, 0x65BC, 0x6598, 0x4518, 0x453C, 0x4766, 0x0442 } },  // 版
++  { 0x72B6, { 0x0860, 0x0868, 0x0864, 0x6866, 0x2860, 0x3FFE, 0x0BFE, 0x0860, 0x1860, 0x3870, 0x68D0, 0x4898, 0x0988, 0x090C, 0x0F06, 0x0A02 } },  // 状
 +  { 0x7535, { 0x0300, 0x0300, 0x6300, 0x7FF8, 0x4318, 0x4318, 0x7FF8, 0x7FF8, 0x4318, 0x4318, 0x7FF8, 0x6300, 0x0304, 0x0304, 0x03FC, 0x01F8 } },  // 电
 +  { 0x767E, { 0x7FFE, 0x0180, 0x0100, 0x0100, 0x1FFC, 0x100C, 0x100C, 0x100C, 0x1FFC, 0x180C, 0x100C, 0x100C, 0x1FFC, 0x1FFC, 0x100C, 0x0000 } },  // 百
++  { 0x7684, { 0x0860, 0x1860, 0x1840, 0x7EFE, 0x62C2, 0x6382, 0x6386, 0x6646, 0x7E26, 0x6236, 0x6216, 0x6206, 0x6204, 0x7E04, 0x603C, 0x0038 } },  // 的
 +  { 0x76EE, { 0x1FF8, 0x3FFC, 0x300C, 0x300C, 0x3FFC, 0x3FFC, 0x300C, 0x300C, 0x3FFC, 0x3FFC, 0x300C, 0x300C, 0x3FFC, 0x3FFC, 0x1008, 0x0000 } },  // 目
 +  { 0x76F4, { 0x0180, 0x0180, 0x7FFE, 0x0100, 0x1FF8, 0x1808, 0x1818, 0x1FF8, 0x1008, 0x1FF8, 0x1008, 0x1FF8, 0x1FF8, 0x1008, 0x7FFE, 0x0000 } },  // 直
 +  { 0x770B, { 0x0018, 0x3FF8, 0x0300, 0x3FFC, 0x0600, 0x7FFE, 0x7FFE, 0x0C00, 0x1FFC, 0x380C, 0x6FFC, 0x480C, 0x0FFC, 0x080C, 0x0FFC, 0x0C0C } },  // 看

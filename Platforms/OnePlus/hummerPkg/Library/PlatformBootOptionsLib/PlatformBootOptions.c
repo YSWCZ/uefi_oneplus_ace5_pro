@@ -21,16 +21,16 @@ GetPlatformBootOptions (
   if (*BootOption == NULL) {
     return;
   }
-  (*BootOption)[0].AppName = L"UniXNU";
+  (*BootOption)[0].AppName = L"启动 UniXNU";
   (*BootOption)[0].AppGuid = &mUniXNUGuid;
   (*BootOption)[0].LoadAttribute = LOAD_OPTION_ACTIVE | LOAD_OPTION_CATEGORY_APP;
-  (*BootOption)[1].AppName = L"Internal";
+  (*BootOption)[1].AppName = L"内部存储";
   (*BootOption)[1].AppGuid = &mInternalStorageMenuGuid;
   (*BootOption)[1].LoadAttribute = LOAD_OPTION_ACTIVE | LOAD_OPTION_CATEGORY_APP;
-  (*BootOption)[2].AppName = L"Linux";
+  (*BootOption)[2].AppName = L"Linux 内核";
   (*BootOption)[2].AppGuid = &mHummerLinuxBootGuid;
   (*BootOption)[2].LoadAttribute = LOAD_OPTION_ACTIVE | LOAD_OPTION_CATEGORY_APP;
-  (*BootOption)[3].AppName = L"Mass Storage";
+  (*BootOption)[3].AppName = L"大容量存储";
   (*BootOption)[3].AppGuid = FixedPcdGetPtr (PcdMassStorageFile);
   (*BootOption)[3].LoadAttribute = LOAD_OPTION_ACTIVE | LOAD_OPTION_CATEGORY_APP;
   *BootOptionCount = 4;
