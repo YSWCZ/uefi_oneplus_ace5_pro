@@ -54,7 +54,7 @@ PlatformUpdateSmBiosType4 (IN OUT EFI_SMBIOS_TYPE4 *Type4)
 
   // Update Processor Manufacturer Strings
   Type4->Strings[0] = "Qualcomm";
-  Type4->Strings[1] = "Qualcomm";
+  Type4->Strings[1] = "Qualcomm Technologies Inc";
 }
 
 VOID

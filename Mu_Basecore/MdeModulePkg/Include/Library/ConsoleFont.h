@@ -15,7 +15,10 @@ typedef struct {
     IN UINTN X,
     IN UINTN Y,
     IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL Foreground,
-    IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL Background);
+    IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL Background,
+    IN BOOLEAN Proportional,
+    IN UINTN CenterWidth);
+  UINTN (EFIAPI *MeasureText)(IN CONST CHAR16 *String, IN UINTN Count);
 } CONSOLE_FONT_PROTOCOL;
 
 extern EFI_GUID gConsoleFontProtocolGuid;

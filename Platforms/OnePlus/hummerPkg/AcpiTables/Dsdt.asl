@@ -107,20 +107,6 @@ DefinitionBlock ("", "DSDT", 2, "ONEPLS", "HUMMER  ", 3)
         Device (SKIN) { Name (_HID, "HMRS0004") Name (_DEP, Package () { THRM }) Name (_CCA, 0) }
         Device (BTMP) { Name (_HID, "HMRS0005") Name (_DEP, Package () { THRM }) Name (_CCA, 0) }
 
-        Device (DDR0)
-        {
-            Name (_HID, "HMRD8750")
-            Name (_UID, 0)
-            Name (_CCA, 0)
-            Name (_CRS, ResourceTemplate ()
-            {
-                Memory32Fixed (ReadWrite, 0x240B3300, 0x00000400)
-                Memory32Fixed (ReadWrite, 0x240B7300, 0x00000400)
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 613 }
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 37 }
-            })
-        }
-
         Device (SMM0)
         {
             Name (_HID, "HMRI8750")
@@ -260,6 +246,7 @@ DefinitionBlock ("", "DSDT", 2, "ONEPLS", "HUMMER  ", 3)
         Device (SPK0)
         {
             Name (_HID, "HMRS9177")
+            Name (_SUB, "HMRS60EB")
             Name (_UID, 0)
             Name (_CCA, 0)
             Name (_CRS, ResourceTemplate ()
@@ -461,7 +448,7 @@ DefinitionBlock ("", "DSDT", 2, "ONEPLS", "HUMMER  ", 3)
 
         Device (GPU0)
         {
-            Name (_HID, "HMRG0830")
+            Name (_HID, "QCOMA830")
             Name (_UID, 0)
             Name (_CCA, 1)
             Name (ZPRD, Zero)

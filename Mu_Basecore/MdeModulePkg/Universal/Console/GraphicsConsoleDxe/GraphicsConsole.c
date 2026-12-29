@@ -1545,7 +1545,7 @@ DrawUnicodeWeightAtCursorN (
   return mConsoleFont->DrawText (Private->GraphicsOutput, String, Count,
     This->Mode->CursorColumn * CONSOLE_FONT_WIDTH + Private->ModeData[This->Mode->Mode].DeltaX,
     This->Mode->CursorRow * CONSOLE_FONT_HEIGHT + Private->ModeData[This->Mode->Mode].DeltaY,
-    Foreground, Background);
+    Foreground, Background, FALSE, 0);
 }
 
 /**

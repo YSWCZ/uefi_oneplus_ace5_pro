@@ -1,0 +1,4 @@
+Google Sans Flex, Google Fonts, SIL OFL 1.1
+https://github.com/google/fonts/tree/main/ofl/googlesansflex
+GoogleSansFlex.ttf SHA256 2510a8b7a24beb1fe8163e9a49813ccfe96b5453444b9443d42665ca4fa320c9
+Printable ASCII for UEFI console and menu, 19 px, 4x supersampling, baseline 16, opsz 48, wdth 100, wght 300, GRAD 0, ROND 0, slnt 0.

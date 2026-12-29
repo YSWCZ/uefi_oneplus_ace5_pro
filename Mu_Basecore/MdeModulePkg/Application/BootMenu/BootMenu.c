@@ -6,14 +6,19 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 
 **/
 
+#include <PiPei.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <BootOptions.h>
 #include <Library/ConsoleFont.h>
+#include <Library/BmpSupportLib.h>
+#include <Library/DxeServicesLib.h>
 
 #include "BootMenu.h"
 
 EFI_HII_HANDLE  gStringPackHandle;
 STATIC CONSOLE_FONT_PROTOCOL *mMenuFont;
+STATIC UINTN mItemWidth;
+typedef enum { AlignColumn, AlignCenter, AlignLeftItem, AlignRightItem } MENU_ALIGNMENT;
 STATIC EFI_GRAPHICS_OUTPUT_PROTOCOL *mMenuGop;
 
 STATIC EFI_GUID  mLinuxBootGuid   = HUMMER_LINUX_BOOT_FILE_GUID;
@@ -36,6 +41,51 @@ UINT32  mSetupTextModeRow          = 0;
 UINT32  mSetupHorizontalResolution = 0;
 UINT32  mSetupVerticalResolution   = 0;
 
+STATIC VOID
+DrawMenuFrame (UINTN StartRow, UINTN MenuRows)
+{
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL *Pixels = NULL;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Line = { 128, 128, 128, 0 };
+  UINTN Left, Bottom, Index;
+  UINTN Lines[] = { 0, TITLE_TOKEN_COUNT + 1, MenuRows - HELP_TOKEN_COUNT - 2, MenuRows - 1 };
+  VOID *Bmp;
+  UINTN Size, Width, Height, Columns, Rows, MenuTop, Center;
+  UINTN X = mMenuGop->Mode->Info->HorizontalResolution;
+  UINTN Y = mMenuGop->Mode->Info->VerticalResolution;
+  EFI_STATUS Status;
+
+  if (EFI_ERROR (gST->ConOut->QueryMode (gST->ConOut, gST->ConOut->Mode->Mode, &Columns, &Rows)) ||
+      Rows * CONSOLE_FONT_HEIGHT > Y ||
+      EFI_ERROR (GetSectionFromAnyFv (&gAlsLogoGuid, EFI_SECTION_RAW, 0, &Bmp, &Size))) {
+    return;
+  }
+  Status = TranslateBmpToGopBlt (Bmp, Size, &Pixels, &Size, &Height, &Width);
+  FreePool (Bmp);
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+  MenuTop = (Y - Rows * CONSOLE_FONT_HEIGHT) / 2 + StartRow * CONSOLE_FONT_HEIGHT;
+  Center = (Y * 382 + 500) / 1000;
+  if (Width <= X * 2 / 5 && Height <= Y * 2 / 5 &&
+      Center + (Height + 1) / 2 + CONSOLE_FONT_HEIGHT <= MenuTop) {
+    mMenuGop->Blt (mMenuGop, Pixels, EfiBltBufferToVideo, 0, 0,
+                   (X - Width) / 2, Center - Height / 2, Width, Height, 0);
+  }
+  FreePool (Pixels);
+  if (Width > X || Width == 0) {
+    return;
+  }
+  Left = (X - Width) / 2;
+  MenuTop += CONSOLE_FONT_HEIGHT / 2;
+  Bottom = MenuTop + (MenuRows - 1) * CONSOLE_FONT_HEIGHT;
+  for (Index = 0; Index < ARRAY_SIZE (Lines); Index++) {
+    mMenuGop->Blt (mMenuGop, &Line, EfiBltVideoFill, 0, 0, Left,
+                   MenuTop + Lines[Index] * CONSOLE_FONT_HEIGHT, Width, 1, 0);
+  }
+  mMenuGop->Blt (mMenuGop, &Line, EfiBltVideoFill, 0, 0, Left, MenuTop, 1, Bottom - MenuTop + 1, 0);
+  mMenuGop->Blt (mMenuGop, &Line, EfiBltVideoFill, 0, 0, Left + Width - 1, MenuTop, 1, Bottom - MenuTop + 1, 0);
+}
+
 /**
   Prints a unicode string to the default console, at
   the supplied cursor position, using L"%s" format.
@@ -52,7 +102,7 @@ PrintStringAt (
   IN UINTN Column,
   IN UINTN Row,
   IN CHAR16 *String,
-  IN UINTN CenterColumns
+  IN MENU_ALIGNMENT Alignment
   )
 {
   EFI_GRAPHICS_OUTPUT_BLT_PIXEL Foreground = {0};
@@ -62,6 +112,7 @@ PrintStringAt (
   UINTN Length;
   UINTN X;
   UINTN Y;
+  UINTN CenterWidth = 0;
   UINTN Attribute = gST->ConOut->Mode->Attribute;
 
   if (String == NULL || (Length = StrLen (String)) == 0 ||
@@ -72,12 +123,42 @@ PrintStringAt (
   Length = MIN (Length, Columns - Column);
   X = (mMenuGop->Mode->Info->HorizontalResolution - Columns * CONSOLE_FONT_WIDTH) / 2 + Column * CONSOLE_FONT_WIDTH;
   Y = (mMenuGop->Mode->Info->VerticalResolution - Rows * CONSOLE_FONT_HEIGHT) / 2 + Row * CONSOLE_FONT_HEIGHT;
-  if (CenterColumns > Length) {
-    X += (CenterColumns - Length) * CONSOLE_FONT_WIDTH / 2;
+  if (Alignment == AlignCenter) {
+    X = 0;
+    CenterWidth = mMenuGop->Mode->Info->HorizontalResolution;
+  } else if (Alignment == AlignLeftItem || Alignment == AlignRightItem) {
+    UINTN Half = mMenuGop->Mode->Info->HorizontalResolution / 2;
+    UINTN Gap = 4 * CONSOLE_FONT_WIDTH;
+
+    if (Half >= mItemWidth + Gap) {
+      X = Alignment == AlignLeftItem ? Half - Gap - mItemWidth : Half + Gap;
+    }
   }
-  Foreground.Red = Foreground.Green = Foreground.Blue = (Attribute & 15) == EFI_BLACK ? 0 : 255;
-  Background.Red = Background.Green = Background.Blue = ((Attribute >> 4) & 7) == EFI_LIGHTGRAY ? 0x98 : 0;
-  return EFI_ERROR (mMenuFont->DrawText (mMenuGop, String, Length, X, Y, Foreground, Background)) ? 0 : Length;
+  Foreground.Red = Foreground.Green = Foreground.Blue = (Attribute & 15) == EFI_WHITE ? 255 : 128;
+  return EFI_ERROR (mMenuFont->DrawText (mMenuGop, String, Length, X, Y, Foreground, Background, TRUE, CenterWidth)) ? 0 : Length;
+}
+
+STATIC VOID
+DrawMenuItem (BOOT_MENU_POPUP_DATA *Menu, UINTN Index)
+{
+  UINTN Row = Menu->MenuScreen.StartRow + TITLE_TOKEN_COUNT + 2;
+  MENU_ALIGNMENT Alignment = AlignColumn;
+  EFI_STRING String = HiiGetString (gStringPackHandle, Menu->PtrTokens[Index], NULL);
+
+  if (String == NULL) {
+    return;
+  }
+  if (Menu->ScrollBarControl.HasScrollBar) {
+    Row += Index - Menu->ScrollBarControl.FirstItem;
+  } else {
+    Row += Index / 2;
+    Alignment = (Index % 2) ? AlignRightItem : AlignLeftItem;
+    if (Index + 1 == Menu->ItemCount) {
+      Alignment = AlignCenter;
+    }
+  }
+  PrintStringAt (Menu->MenuScreen.StartCol + 1, Row, String, Alignment);
+  FreePool (String);
 }
 
 /**
@@ -127,15 +208,21 @@ PrintCharAt (
 
 **/
 UINTN
-GetLineWidth (IN EFI_STRING_ID StringId)
+GetLineWidth (IN EFI_STRING_ID StringId, OUT UINTN *Pixels OPTIONAL)
 {
   EFI_STRING String = HiiGetString (gStringPackHandle, StringId, NULL);
   UINTN Width;
 
   if (String == NULL) {
+    if (Pixels != NULL) {
+      *Pixels = 0;
+    }
     return 0;
   }
   Width = StrLen (String);
+  if (Pixels != NULL) {
+    *Pixels = mMenuFont->MeasureText (String, Width);
+  }
   FreePool (String);
   return Width;
 }
@@ -155,6 +242,7 @@ InitializeBootMenuScreen (
   )
 {
   UINTN  MaxStrWidth;
+  UINTN  Pixels;
   UINTN  StrWidth;
   UINTN  Index;
   UINTN  Column;
@@ -170,18 +258,20 @@ InitializeBootMenuScreen (
   // Get maximum string width
   //
   MaxStrWidth = 0;
+  mItemWidth = 0;
   for (Index = 0; Index < TITLE_TOKEN_COUNT; Index++) {
-    StrWidth    = GetLineWidth (BootMenuData->TitleToken[Index]);
+    StrWidth    = GetLineWidth (BootMenuData->TitleToken[Index], NULL);
     MaxStrWidth = MaxStrWidth > StrWidth ? MaxStrWidth : StrWidth;
   }
 
   for (Index = 0; Index < BootMenuData->ItemCount; Index++) {
-    StrWidth    = GetLineWidth (BootMenuData->PtrTokens[Index]);
+    StrWidth    = GetLineWidth (BootMenuData->PtrTokens[Index], &Pixels);
+    mItemWidth = MAX (mItemWidth, Pixels);
     MaxStrWidth = MaxStrWidth > StrWidth ? MaxStrWidth : StrWidth;
   }
 
   for (Index = 0; Index < HELP_TOKEN_COUNT; Index++) {
-    StrWidth    = GetLineWidth (BootMenuData->HelpToken[Index]);
+    StrWidth    = GetLineWidth (BootMenuData->HelpToken[Index], NULL);
     MaxStrWidth = MaxStrWidth > StrWidth ? MaxStrWidth : StrWidth;
   }
 
@@ -210,7 +300,7 @@ InitializeBootMenuScreen (
     BootMenuData->ScrollBarControl.FirstItem          = 0;
     BootMenuData->ScrollBarControl.LastItem           = MaxPrintRows - UnSelectableItmes - 1;
   } else {
-    BootMenuData->MenuScreen.Height                   = BootMenuData->ItemCount + UnSelectableItmes;
+    BootMenuData->MenuScreen.Height                   = (BootMenuData->ItemCount + 1) / 2 + UnSelectableItmes;
     BootMenuData->ScrollBarControl.HasScrollBar       = FALSE;
     BootMenuData->ScrollBarControl.ItemCountPerScreen = BootMenuData->ItemCount;
     BootMenuData->ScrollBarControl.FirstItem          = 0;
@@ -263,7 +353,7 @@ InitializeBootMenuData (
   }
 
   BootMenuData->PtrTokens[BootOptionCount] = HiiSetString (
-    gStringPackHandle, 0, L"Exit", NULL);
+    gStringPackHandle, 0, L"Power Off", NULL);
   BootMenuData->ItemCount = BootOptionCount + 1;
   BootMenuData->HelpToken[0] = STRING_TOKEN (STR_BOOT_POPUP_MENU_HELP1_STRING);
   BootMenuData->HelpToken[1] = STRING_TOKEN (STR_BOOT_POPUP_MENU_HELP2_STRING);
@@ -332,7 +422,7 @@ BootMenuSelectItem (
       BootMenuData->ScrollBarControl.LastItem  = WantSelectItem;
     }
 
-    gST->ConOut->SetAttribute (gST->ConOut, EFI_WHITE | EFI_BACKGROUND_BLACK);
+    gST->ConOut->SetAttribute (gST->ConOut, EFI_DARKGRAY | EFI_BACKGROUND_BLACK);
     FirstItem   = BootMenuData->ScrollBarControl.FirstItem;
     LastItem    = BootMenuData->ScrollBarControl.LastItem;
     TopShadeNum = 0;
@@ -381,7 +471,7 @@ BootMenuSelectItem (
     }
 
     for (Index = 0; Index < ItemCountPerScreen; Index++) {
-      PrintStringAt (PrintCol, PrintRow + Index, String, 0);
+      PrintStringAt (PrintCol, PrintRow + Index, String, AlignColumn);
     }
 
     FreePool (String);
@@ -389,9 +479,7 @@ BootMenuSelectItem (
     // print selectable items
     //
     for (Index = 0; Index < ItemCountPerScreen; Index++, PrintRow++) {
-      String = HiiGetString (gStringPackHandle, BootMenuData->PtrTokens[Index + FirstItem], NULL);
-      PrintStringAt (PrintCol, PrintRow, String, 0);
-      FreePool (String);
+      DrawMenuItem (BootMenuData, Index + FirstItem);
     }
 
     RePaintItems = TRUE;
@@ -401,25 +489,16 @@ BootMenuSelectItem (
   // if Want Select and selected item isn't the same and doesn't re-draw selectable
   // items, clear select item
   //
-  FirstItem = BootMenuData->ScrollBarControl.FirstItem;
   if ((WantSelectItem != BootMenuData->SelectItem) && !RePaintItems) {
-    gST->ConOut->SetAttribute (gST->ConOut, EFI_WHITE | EFI_BACKGROUND_BLACK);
-    String   = HiiGetString (gStringPackHandle, BootMenuData->PtrTokens[BootMenuData->SelectItem], NULL);
-    PrintCol = StartCol  + 1;
-    PrintRow = StartRow + 3 + BootMenuData->SelectItem - FirstItem;
-    PrintStringAt (PrintCol, PrintRow, String, 0);
-    FreePool (String);
+    gST->ConOut->SetAttribute (gST->ConOut, EFI_DARKGRAY | EFI_BACKGROUND_BLACK);
+    DrawMenuItem (BootMenuData, BootMenuData->SelectItem);
   }
 
   //
   // Print want to select item
   //
-  gST->ConOut->SetAttribute (gST->ConOut, EFI_BLACK | EFI_BACKGROUND_LIGHTGRAY);
-  String   = HiiGetString (gStringPackHandle, BootMenuData->PtrTokens[WantSelectItem], NULL);
-  PrintCol = StartCol  + 1;
-  PrintRow = StartRow + TITLE_TOKEN_COUNT + 2 + WantSelectItem - FirstItem;
-  PrintStringAt (PrintCol, PrintRow, String, 0);
-  FreePool (String);
+  gST->ConOut->SetAttribute (gST->ConOut, EFI_WHITE | EFI_BACKGROUND_BLACK);
+  DrawMenuItem (BootMenuData, WantSelectItem);
 
   gST->ConOut->SetAttribute (gST->ConOut, SavedAttribute);
   BootMenuData->SelectItem = WantSelectItem;
@@ -452,114 +531,36 @@ DrawBootPopupMenu (
   gST->ConOut->ClearScreen (gST->ConOut);
 
   SavedAttribute = gST->ConOut->Mode->Attribute;
-  gST->ConOut->SetAttribute (gST->ConOut, EFI_WHITE | EFI_BACKGROUND_BLACK);
+  gST->ConOut->SetAttribute (gST->ConOut, EFI_DARKGRAY | EFI_BACKGROUND_BLACK);
   Width              = BootMenuData->MenuScreen.Width;
   StartCol           = BootMenuData->MenuScreen.StartCol;
   StartRow           = BootMenuData->MenuScreen.StartRow;
   ItemCountPerScreen = BootMenuData->ScrollBarControl.ItemCountPerScreen;
   PrintRow           = StartRow;
+  DrawMenuFrame (StartRow, BootMenuData->MenuScreen.Height);
 
   gST->ConOut->EnableCursor (gST->ConOut, FALSE);
-  //
-  // Draw Boot popup menu screen
-  //
-  PrintCharAt (StartCol, PrintRow, BOXDRAW_DOWN_RIGHT);
-  for (Index = 1; Index < Width - 1; Index++) {
-    PrintCharAt (StartCol + Index, PrintRow, BOXDRAW_HORIZONTAL);
-  }
-
-  PrintCharAt (StartCol + Width - 1, PrintRow, BOXDRAW_DOWN_LEFT);
-
-  //
-  // Draw the screen for title
-  //
-  String = AllocateZeroPool ((Width - 1) * sizeof (CHAR16));
-  ASSERT (String != NULL);
-  for (Index = 0; Index < Width - 2; Index++) {
-    String[Index] = 0x20;
-  }
-
-  for (Index = 0; Index < TITLE_TOKEN_COUNT; Index++) {
-    PrintRow++;
-    PrintCharAt (StartCol, PrintRow, BOXDRAW_VERTICAL);
-    PrintStringAt (StartCol + 1, PrintRow, String, 0);
-    PrintCharAt (StartCol + Width - 1, PrintRow, BOXDRAW_VERTICAL);
-  }
-
-  PrintRow++;
-  PrintCharAt (StartCol, PrintRow, BOXDRAW_VERTICAL_RIGHT);
-  for (Index = 1; Index < Width - 1; Index++) {
-    PrintCharAt (StartCol + Index, PrintRow, BOXDRAW_HORIZONTAL);
-  }
-
-  PrintCharAt (StartCol + Width - 1, PrintRow, BOXDRAW_VERTICAL_LEFT);
-
-  //
-  // Draw screen for selectable items
-  //
-  for (Index = 0; Index < ItemCountPerScreen; Index++) {
-    PrintRow++;
-    PrintCharAt (StartCol, PrintRow, BOXDRAW_VERTICAL);
-    PrintStringAt (StartCol + 1, PrintRow, String, 0);
-    PrintCharAt (StartCol + Width - 1, PrintRow, BOXDRAW_VERTICAL);
-  }
-
-  PrintRow++;
-  PrintCharAt (StartCol, PrintRow, BOXDRAW_VERTICAL_RIGHT);
-  for (Index = 1; Index < Width - 1; Index++) {
-    PrintCharAt (StartCol + Index, PrintRow, BOXDRAW_HORIZONTAL);
-  }
-
-  PrintCharAt (StartCol + Width - 1, PrintRow, BOXDRAW_VERTICAL_LEFT);
-
-  //
-  // Draw screen for Help
-  //
-  for (Index = 0; Index < HELP_TOKEN_COUNT; Index++) {
-    PrintRow++;
-    PrintCharAt (StartCol, PrintRow, BOXDRAW_VERTICAL);
-    PrintStringAt (StartCol + 1, PrintRow, String, 0);
-    PrintCharAt (StartCol + Width - 1, PrintRow, BOXDRAW_VERTICAL);
-  }
-
-  FreePool (String);
-
-  PrintRow++;
-  PrintCharAt (StartCol, PrintRow, BOXDRAW_UP_RIGHT);
-  for (Index = 1; Index < Width - 1; Index++) {
-    PrintCharAt (StartCol + Index, PrintRow, BOXDRAW_HORIZONTAL);
-  }
-
-  PrintCharAt (StartCol + Width - 1, PrintRow, BOXDRAW_UP_LEFT);
-
-  //
-  // print title strings
-  //
   PrintRow = StartRow + 1;
   for (Index = 0; Index < TITLE_TOKEN_COUNT; Index++, PrintRow++) {
     String    = HiiGetString (gStringPackHandle, BootMenuData->TitleToken[Index], NULL);
-    PrintStringAt (StartCol, PrintRow, String, Width);
+    PrintStringAt (StartCol, PrintRow, String, AlignCenter);
     FreePool (String);
   }
 
   //
   // print selectable items
   //
-  PrintCol = StartCol + 1;
-  PrintRow = StartRow + TITLE_TOKEN_COUNT + 2;
-  for (Index = 0; Index < ItemCountPerScreen; Index++, PrintRow++) {
-    String = HiiGetString (gStringPackHandle, BootMenuData->PtrTokens[Index], NULL);
-    PrintStringAt (PrintCol, PrintRow, String, 0);
-    FreePool (String);
+  for (Index = 0; Index < ItemCountPerScreen; Index++) {
+    DrawMenuItem (BootMenuData, Index);
   }
 
   //
   // Print Help strings
   //
-  PrintRow++;
+  PrintRow = StartRow + BootMenuData->MenuScreen.Height - HELP_TOKEN_COUNT - 1;
   for (Index = 0; Index < HELP_TOKEN_COUNT; Index++, PrintRow++) {
     String    = HiiGetString (gStringPackHandle, BootMenuData->HelpToken[Index], NULL);
-    PrintStringAt (StartCol, PrintRow, String, Width);
+    PrintStringAt (StartCol, PrintRow, String, AlignCenter);
     FreePool (String);
   }
 
@@ -906,10 +907,13 @@ BootMenuEntry (
       UINT32   DataSize;
     } Entries[] = {
       { L"General", &mGeneralBootGuid, NULL, 0 },
-      { L"EFR", &mLinuxBootGuid, NULL, 0 },
-      { L"Mass", FixedPcdGetPtr (PcdMassStorageFile), NULL, 0 },
-      { L"USB", &gMsBootPolicyFileGuid, (UINT8 *)"USB", sizeof ("USB") },
-      { L"FFU", FixedPcdGetPtr (PcdUfpLoaderFile), NULL, 0 }
+      { L"Android", &mLinuxBootGuid, (UINT8 *)"Android", sizeof ("Android") },
+      { L"Recovery", &mLinuxBootGuid, (UINT8 *)"Recovery", sizeof ("Recovery") },
+      { L"EasyFlashRec", &mLinuxBootGuid, NULL, 0 },
+      { L"Bootloader", &mLinuxBootGuid, (UINT8 *)"Bootloader", sizeof ("Bootloader") },
+      { L"Mass Storage", FixedPcdGetPtr (PcdMassStorageFile), NULL, 0 },
+      { L"USB Storage", &gMsBootPolicyFileGuid, (UINT8 *)"USB", sizeof ("USB") },
+      { L"FFU Mode", FixedPcdGetPtr (PcdUfpLoaderFile), NULL, 0 }
     };
     UINTN Count = ARRAY_SIZE (Entries);
 

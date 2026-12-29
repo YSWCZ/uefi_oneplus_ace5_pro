@@ -38,6 +38,8 @@
   SiliciumPkg/SiliciumPkg.dec
 
 [LibraryClasses]
+  BmpSupportLib
+  DxeServicesLib
   HiiLib
   DebugLib
   UefiLib
@@ -47,6 +49,7 @@
   UefiBootManagerLib
 
 [Guids]
+  gAlsLogoGuid
   gMsBootPolicyFileGuid
 
 [Protocols]

@@ -8,7 +8,8 @@
 #include <Library/HobLib.h>
 #include <Library/IoLib.h>
 #include <Library/MemoryAllocationLib.h>
-#include <Library/MsBootOptionsLib.h>
+#include <BootOptions.h>
+#include <Protocol/LoadedImage.h>
 #include <Library/MsBootPolicyLib.h>
 #include <Library/UefiApplicationEntryPoint.h>
 #include <Library/UefiBootManagerLib.h>
@@ -225,7 +226,7 @@ done:
 }
 
 STATIC BOOLEAN
-ConsumeEfrRequest (EFI_HANDLE Handle)
+ConsumeEfrRequest (EFI_HANDLE Handle, CHAR8 *Request)
 {
   EFI_PARTITION_INFO_PROTOCOL *Partition;
   EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs;
@@ -243,8 +244,25 @@ ConsumeEfrRequest (EFI_HANDLE Handle)
   if (EFI_ERROR (Status)) {
     return FALSE;
   }
-  Marker->Delete (Marker);
-  return TRUE;
+  UINTN Size = sizeof ("Bootloader");
+  Status = Marker->Read (Marker, &Size, Request);
+  if (!EFI_ERROR (Status) && Size == 10 && CompareMem (Request, "Bootloader", 10) == 0) {
+    Request[Size] = 0;
+    Size = sizeof ("EasyFlashRec") - 1;
+    Status = Marker->SetPosition (Marker, 0);
+    if (!EFI_ERROR (Status)) {
+      Status = Marker->Write (Marker, &Size, "EasyFlashRec");
+    }
+    Marker->Close (Marker);
+    return !EFI_ERROR (Status) && Size == sizeof ("EasyFlashRec") - 1;
+  }
+  if (EFI_ERROR (Status) ||
+      !((Size == 6 && CompareMem (Request, "Remove", 6) == 0) ||
+        (Size == 8 && CompareMem (Request, "Recovery", 8) == 0))) {
+    Size = 0;
+  }
+  Request[Size] = 0;
+  return Marker->Delete (Marker) == EFI_SUCCESS;
 }
 
 EFI_STATUS
@@ -313,9 +331,28 @@ WindowsBootEntry (
     if (DevicePath == NULL || MsBootPolicyLibIsDevicePathUsb (DevicePath)) {
       continue;
     }
-    if (ConsumeEfrRequest (Handles[Index])) {
+    CHAR8 Request[sizeof ("Bootloader")];
+    if (ConsumeEfrRequest (Handles[Index], Request)) {
       EFI_BOOT_MANAGER_LOAD_OPTION Option;
-      Status = MsBootOptionsLibGetDefaultBootApp (&Option, NULL);
+      EFI_GUID Linux = HUMMER_LINUX_BOOT_FILE_GUID;
+      MEDIA_FW_VOL_FILEPATH_DEVICE_PATH Node;
+      EFI_LOADED_IMAGE_PROTOCOL *Loaded;
+
+      Status = gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Loaded);
+      if (EFI_ERROR (Status)) {
+        break;
+      }
+      EfiInitializeFwVolDevicepathNode (&Node, &Linux);
+      DevicePath = AppendDevicePathNode (DevicePathFromHandle (Loaded->DeviceHandle), (EFI_DEVICE_PATH_PROTOCOL *)&Node);
+      if (DevicePath == NULL) {
+        Status = EFI_OUT_OF_RESOURCES;
+        break;
+      }
+      Status = EfiBootManagerInitializeLoadOption (
+                 &Option, LoadOptionNumberUnassigned, LoadOptionTypeBoot,
+                 LOAD_OPTION_CATEGORY_APP | LOAD_OPTION_ACTIVE | LOAD_OPTION_HIDDEN,
+                 L"EasyFlashRec", DevicePath, (UINT8 *)Request, (UINT32)AsciiStrSize (Request));
+      FreePool (DevicePath);
       if (!EFI_ERROR (Status)) {
         EfiBootManagerBoot (&Option);
         Status = Option.Status;

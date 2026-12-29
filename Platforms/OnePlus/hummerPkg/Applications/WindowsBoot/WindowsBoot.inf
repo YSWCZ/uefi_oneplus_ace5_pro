@@ -35,7 +35,6 @@
   FdtLib
   HobLib
   MemoryAllocationLib
-  MsBootOptionsLib
   MsBootPolicyLib
   PrintLib
   UefiApplicationEntryPoint
@@ -45,6 +44,7 @@
   WindowsKernelPatchLib
 
 [Protocols]
+  gEfiLoadedImageProtocolGuid
   gEfiAcpiSdtProtocolGuid
   gEfiGraphicsOutputProtocolGuid
   gEdkiiBootLogo2ProtocolGuid

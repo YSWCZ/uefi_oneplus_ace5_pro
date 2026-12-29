@@ -9,7 +9,7 @@ Install build dependencies, then build the firmware and Android boot image:
 python3 build_uefi.py -d hummer -r RELEASE
 ```
 
-The output is `hummer.img`. The Boot Menu lists General, EFR, Mass, USB, FFU and Exit. General starts Windows unless the internal ESP contains EFR.once. WindowsBoot deletes this marker before starting EFR. EFR starts the embedded Linux payload, including REC when packaged with `build.py -ow`. The matching device firmware files are required under `Binaries/hummer`.
+The output is `hummer.img`. The Boot Menu lists General, Android, Recovery, EasyFlashRec, Bootloader, Mass Storage, USB Storage, FFU Mode and Power Off. Recovery restores Android Boot and requests recovery. Bootloader requests fastboot without modifying Boot. The menu displays the Windows wordmark at the same coordinates. Android passes efr.android=1 to EFR to restore the saved Android boot partition and restart. General starts Windows unless the internal ESP contains EFR.once. WindowsBoot deletes this marker before starting EFR. EFR starts the embedded Linux payload, including REC when packaged with `build.py -ow`. The matching device firmware files are required under `Binaries/hummer`.
 
 ## Windows ADSP firmware and quiet boot
 
@@ -32,7 +32,7 @@ python3 build.py -nr
 
 The second command packages the already-built UEFI. Running only `build.py -nr` does not compile changed UEFI source.
 
-When no boot option succeeds, the firmware starts EFR. Hold volume down to open Boot Menu and select Mass for USB mass storage.
+When no boot option succeeds, the firmware starts EFR. Hold volume down to open Boot Menu and select Mass Storage for USB mass storage.
 
 WindowsBoot connects internal storage controllers, loads the Windows EFI image once, then initializes PCIe and firmware. Missing boot files skip hardware initialization. GPU and CDSP share one ACPI table handle, and successful firmware starts are reused within the same UEFI session. SYSTEM hive queries use a 1 KB read cache with transaction-log recovery. Firmware boot options use direct device paths without reading and decompressing application images during registration.
 
@@ -46,7 +46,7 @@ ACPI enumerates the sensor HID bridge as `ACPI\HMRS0001`, native SensorsCx devic
 
 The Windows GPU driver package installs the device-matched `gen80000_zap.mbn` through its INF into DriverStore. WindowsBoot reads ZAP from the directory containing the `qcom_gpu` service's registered driver binary. Install the complete GPU package with DISM or PnPUtil before booting this UEFI.
 
-WindowsBoot uses the shared PIL loader to authenticate ZAP through PAS 13 in the reserved `0x9B09A000` / `0x2000` region. Only successful authentication enables `ACPI\HMRG0830`; a failed or missing image leaves the GPU node hidden and Windows boot continues. The node delivers the GPU/GMU/GPUCC/SMMU aperture and all GPU, GMU and SMMU interrupts. Repeat Windows boot attempts reuse successful authentication within the same UEFI session.
+WindowsBoot uses the shared PIL loader to authenticate ZAP through PAS 13 in the reserved `0x9B09A000` / `0x2000` region. Only successful authentication enables `ACPI\QCOMA830`; a failed or missing image leaves the GPU node hidden and Windows boot continues. The node delivers the GPU/GMU/GPUCC/SMMU aperture and all GPU, GMU and SMMU interrupts. Repeat Windows boot attempts reuse successful authentication within the same UEFI session.
 
 ## Windows CDSP / NPU firmware
 
@@ -64,7 +64,7 @@ make ARCH=aa64 CROSS_COMPILE=aarch64-linux-gnu- -j12 FILESYSTEMS=ntfs
 
 Copy `src/ntfs_aa64.efi` to `Binaries/hummer/External/NtfsDxe/NtfsDxe.efi` before building UEFI. The patch retains the extension MFT record fix and NTFS compression support. It removes logging, progress callbacks, cache statistics and unused generic helpers, and links only the functions needed by this ARM64 NTFS driver.
 
-Boot Menu and the graphics console share Inconsolata Regular from the AOSP Recovery 12 × 22 font atlas. The build embeds only the required 8-bit grayscale glyphs. A shared bitmap-font service blends their alpha values with text foreground/background colors, preserving antialiasing without a TTF or outline-font engine. Source attribution and the SIL OFL license are under `Resources/Fonts/Inconsolata`.
+Boot Menu and the graphics console share Google Sans Flex at weight 450 and optical size 48. The menu uses proportional advances and the console keeps its 12 × 22 grid. The firmware stores cropped 4-bit glyphs for menu labels, diagnostic text, build IDs and menu graphics. See `Resources/Fonts/GoogleSansFlex` for the atlas and license.
 
 Keep Markdown documentation at the repository root.
 

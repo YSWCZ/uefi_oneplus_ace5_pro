@@ -205,7 +205,7 @@ mSmBiosType3 = {
     //
     // Chassis Details
     //
-    .Type   = MiscChassisTypeUnknown,
+    .Type   = MiscChassisTypeHandHeld,
     .Height = ChassisHeightUnspecified,
 
     //
@@ -619,8 +619,8 @@ mSmBiosType17 = {
   // TYPE17 Table Strings
   //
   .Strings = {
-    [0] = "Not Specified",
-    [1] = "Not Specified",
+    [0] = "Onboard Memory",
+    [1] = "System Board",
     [2] = "Not Specified",
     [3] = "Not Specified",
     [4] = "Not Specified",

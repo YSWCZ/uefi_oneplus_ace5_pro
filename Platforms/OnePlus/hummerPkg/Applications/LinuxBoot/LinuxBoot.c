@@ -21,7 +21,7 @@ STATIC VOID *mInitrdData;
 STATIC UINTN mInitrdSize;
 STATIC EFI_HANDLE mInitrdHandle;
 STATIC CONST CHAR8 mLinuxConsole[] = "console=tty0 loglevel=8 ignore_loglevel initcall_debug";
-STATIC CONST CHAR8 mRecConsole[] = "quiet loglevel=0 console=null vt.global_cursor_default=0";
+STATIC CONST CHAR8 mRecConsole[] = "quiet loglevel=0 panel_oneplus_aa590.defer_light=1 console=null vt.global_cursor_default=0";
 STATIC CONST CHAR8 mLinuxCommandLine[] = "rdinit=/init acpi=off splash log_buf_len=4M panic=0 cpuidle.off=1 clk_ignore_unused pd_ignore_unused regulator_ignore_unused pstore.backend=ramoops efi=noruntime retain_initrd ufshcd_core.use_mcq_mode=0 fw_devlink=permissive";
 
 STATIC
@@ -31,30 +31,16 @@ ShowRecovery (
   )
 {
   EFI_GRAPHICS_OUTPUT_PROTOCOL *Gop;
-  EFI_GRAPHICS_OUTPUT_BLT_PIXEL *Title;
-  UINTN Width;
-  UINTN Height;
-  UINTN X;
-  UINTN Y;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Black = {0};
 
-  if (Header->HeaderSize < sizeof (*Header) + 320 * 160 * sizeof (*Title) ||
-      Header->Reserved[0] != SIGNATURE_32 ('E', 'F', 'R', '1')) {
+  if (Header->Reserved[0] != SIGNATURE_32 ('E', 'F', 'R', '1')) {
     return FALSE;
   }
-  if (EFI_ERROR (gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&Gop)) ||
-      Gop->Mode == NULL || Gop->Mode->Info == NULL) {
-    return TRUE;
+  if (!EFI_ERROR (gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&Gop)) &&
+      Gop->Mode != NULL && Gop->Mode->Info != NULL) {
+    Gop->Blt (Gop, &Black, EfiBltVideoFill, 0, 0, 0, 0,
+              Gop->Mode->Info->HorizontalResolution, Gop->Mode->Info->VerticalResolution, 0);
   }
-  Width = Gop->Mode->Info->HorizontalResolution;
-  Height = Gop->Mode->Info->VerticalResolution;
-  if (Width < 320 || Height < 160) {
-    return TRUE;
-  }
-  X = (Width - 320) / 2;
-  Y = (Height - 160) / 2;
-  Title = (EFI_GRAPHICS_OUTPUT_BLT_PIXEL *)(Header + 1);
-  Gop->Blt (Gop, Title, EfiBltVideoFill, 0, 0, 0, 0, Width, Height, 0);
-  Gop->Blt (Gop, Title, EfiBltBufferToVideo, 0, 0, X, Y, 320, 160, 0);
   return TRUE;
 }
 
@@ -306,6 +292,8 @@ LinuxBootEntry (
   VOID *PreviousDtb;
   CHAR8 BootArgs[1024];
   BOOLEAN Recovery;
+  CONST CHAR8 *Request;
+  EFI_LOADED_IMAGE_PROTOCOL *Caller;
 
   Status = GetPayload (&Payload);
   if (EFI_ERROR (Status)) {
@@ -322,16 +310,35 @@ LinuxBootEntry (
   DtbSource = Source + Payload->DtbOffset;
   Initrd = Source + Payload->InitrdOffset;
   Recovery = ShowRecovery ((CONST HUMMER_LINUX_PAYLOAD_HEADER *)Source);
+  Request = "";
+  if (Recovery &&
+      !EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Caller)) &&
+      Caller->LoadOptions != NULL) {
+    if (Caller->LoadOptionsSize == sizeof ("Android") &&
+        CompareMem (Caller->LoadOptions, "Android", sizeof ("Android")) == 0) {
+      Request = " efr.android=1";
+    } else if (Caller->LoadOptionsSize == sizeof ("Remove") &&
+               CompareMem (Caller->LoadOptions, "Remove", sizeof ("Remove")) == 0) {
+      Request = " efr.remove=1";
+    } else if (Caller->LoadOptionsSize == sizeof ("Recovery") &&
+               CompareMem (Caller->LoadOptions, "Recovery", sizeof ("Recovery")) == 0) {
+      Request = " efr.recovery=1";
+    } else if (Caller->LoadOptionsSize == sizeof ("Bootloader") &&
+               CompareMem (Caller->LoadOptions, "Bootloader", sizeof ("Bootloader")) == 0) {
+      Request = " efr.bootloader=1";
+    }
+  }
   if (!Recovery) {
     Print (L"Starting Linux (%a)...\n", Payload->BuildId);
   }
   AsciiSPrint (
     BootArgs,
     sizeof (BootArgs),
-    "%a %a hummer.build_id=%a",
+    "%a %a hummer.build_id=%a%a",
     Recovery ? mRecConsole : mLinuxConsole,
     mLinuxCommandLine,
-    Payload->BuildId
+    Payload->BuildId,
+    Request
     );
   PreviousDtb = NULL;
   EfiGetSystemConfigurationTable (&gFdtTableGuid, &PreviousDtb);
