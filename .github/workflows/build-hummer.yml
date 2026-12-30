@@ -1,0 +1,91 @@
+name: build-hummer-uefi
+run-name: hummer RELEASE · 26.12.29P1 · d18f3c72
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the exact upstream release
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: AnyLaySys/uefi_oneplus_ace5_pro
+          ref: d18f3c7254faa79f105d889fa9f8fdcf67ac5f12
+          persist-credentials: false
+
+      - name: Install upstream build dependencies and iasl
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = d18f3c7254faa79f105d889fa9f8fdcf67ac5f12
+          sudo apt-get update
+          bash setup_env.sh -p apt
+          sudo apt-get install -y acpica-tools
+
+      - name: Supply the missing Project Mu BaseTools templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mu=4e38b3d5633ee8a1daa8a765b53b2b4a4325dc34
+          mkdir -p Mu_Basecore/BaseTools/Conf BaseTools/Conf
+          while read -r name oid; do
+            file="Mu_Basecore/BaseTools/Conf/$name.template"
+            curl --retry 3 -fsSL "https://raw.githubusercontent.com/microsoft/mu_basecore/$mu/BaseTools/Conf/$name.template" -o "$file"
+            test "$(git hash-object --no-filters "$file")" = "$oid"
+            cp "$file" BaseTools/Conf/
+          done <<'TEMPLATES'
+          target 57064aae172eb028e6cb6bcd2c35b2688ad5a184
+          tools_def 22b8c174f93f2b063b07258978945e0f5dc39aa8
+          build_rule 00617946a8444aa690cf1f43a268837f8b7578b8
+          TEMPLATES
+
+      - name: Build hummer for AArch64
+        env:
+          EDK_TOOLS_PATH: ${{ github.workspace }}/Mu_Basecore/BaseTools
+        run: python3 build_uefi.py -d hummer -r RELEASE
+
+      - name: Verify Android boot v4 and its compressed UEFI payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python3 -I - <<'PY'
+          from pathlib import Path
+          import gzip, struct
+          img = Path('hummer.img').read_bytes()
+          fd = Path('Build/hummerPkg/RELEASE_CLANGPDB/FV/HUMMER_UEFI.fd').read_bytes()
+          shim = Path('BootShim/BootShim.bin').read_bytes()
+          ramdisk = Path('Resources/ramdisk').read_bytes()
+          assert len(fd) == 0x300000 and shim
+          assert img[:8] == b'ANDROID!' and struct.unpack_from('<I', img, 40)[0] == 4
+          kernel_len, ramdisk_len, _, header_len = struct.unpack_from('<4I', img, 8)
+          assert header_len == 1584 and ramdisk_len == len(ramdisk)
+          assert gzip.decompress(img[4096:4096 + kernel_len]) == shim + fd
+          start = 4096 + (kernel_len + 4095) // 4096 * 4096
+          assert img[start:start + ramdisk_len] == ramdisk
+          for name, data in [('hummer.img', img), ('HUMMER_UEFI.fd', fd), ('BootShim.bin', shim)]:
+              (Path('out') / name).write_bytes(data)
+              print(name, len(data))
+          PY
+          git rev-parse HEAD > out/SOURCE_COMMIT.txt
+          cd out
+          sha256sum hummer.img HUMMER_UEFI.fd BootShim.bin SOURCE_COMMIT.txt | tee SHA256SUMS.txt
+
+      - name: Upload verified build outputs only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hummer-uefi-d18f3c72
+          path: |
+            out/hummer.img
+            out/HUMMER_UEFI.fd
+            out/BootShim.bin
+            out/SOURCE_COMMIT.txt
+            out/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
